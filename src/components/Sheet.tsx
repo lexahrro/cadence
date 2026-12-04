@@ -1,9 +1,19 @@
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 
 export default function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  // Ne ferme que si le geste a commencé ET fini sur le fond : quand le clavier se ferme,
+  // la feuille rétrécit et un tap destiné à un bouton pouvait tomber sur le fond.
+  const downOnBg = useRef(false)
   return (
-    <div className="sheet-bg" onClick={onClose}>
-      <div className="sheet" onClick={(e) => e.stopPropagation()}>
+    <div
+      className="sheet-bg"
+      onPointerDown={(e) => (downOnBg.current = e.target === e.currentTarget)}
+      onClick={(e) => {
+        if (downOnBg.current && e.target === e.currentTarget) onClose()
+        downOnBg.current = false
+      }}
+    >
+      <div className="sheet">
         <h3>{title}</h3>
         {children}
       </div>

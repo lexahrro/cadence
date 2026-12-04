@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type MouseEvent } from 'react'
 import { useExercises } from '../data/hooks'
 import { addExercise, exerciseKey } from '../data/repo'
 import { blockLabel } from '../data/types'
@@ -22,6 +22,10 @@ export default function ExercisePicker({ exclude = [], multi = false, onPick, on
   const exact = exercises?.find((e) => exerciseKey(e.name) === query)
   const list = (exercises ?? []).filter((e) => !exclude.includes(e.id) && (!query || exerciseKey(e.name).includes(query)))
   const names = new Map((exercises ?? []).map((e) => [e.id, e.name]))
+
+  // Empêche le champ de recherche de perdre le focus au tap : sinon le clavier se ferme,
+  // la feuille se déplace et le tap n'atteint pas le bouton (il fallait taper deux fois).
+  const keepFocus = (e: MouseEvent) => e.preventDefault()
 
   const choose = (id: string, typed = q) => {
     if (!multi) return onPick([id])
@@ -53,12 +57,12 @@ export default function ExercisePicker({ exclude = [], multi = false, onPick, on
         <input className="input" autoFocus placeholder="Rechercher ou créer…" value={q} onChange={(e) => setQ(e.target.value)} style={{ marginBottom: 10 }} />
       </form>
       {query && !exact && (
-        <button className="pick" onClick={create} disabled={busy} style={{ color: 'var(--accent)' }}>+ Créer « {q.trim()} »</button>
+        <button className="pick" onMouseDown={keepFocus} onClick={create} disabled={busy} style={{ color: 'var(--accent)' }}>+ Créer « {q.trim()} »</button>
       )}
       {list.map((e) => {
         const i = sel.indexOf(e.id)
         return (
-          <button key={e.id} className={`pick ${i >= 0 ? 'on' : ''}`} onClick={() => choose(e.id)}>
+          <button key={e.id} className={`pick ${i >= 0 ? 'on' : ''}`} onMouseDown={keepFocus} onClick={() => choose(e.id)}>
             {i >= 0 && <strong style={{ color: 'var(--accent)' }}>{String.fromCharCode(65 + i)}. </strong>}{e.name}
           </button>
         )
@@ -66,7 +70,7 @@ export default function ExercisePicker({ exclude = [], multi = false, onPick, on
       {!query && list.length === 0 && <div className="muted small" style={{ padding: 8 }}>Tapez le nom d'un exercice pour le créer.</div>}
       {multi && (
         <div style={{ position: 'sticky', bottom: 0, paddingTop: 12, background: 'var(--bg)' }}>
-          <button className="btn primary block" disabled={sel.length < 2} onClick={() => onPick(sel)}>
+          <button className="btn primary block" onMouseDown={keepFocus} disabled={sel.length < 2} onClick={() => onPick(sel)}>
             {sel.length < 2 ? 'Choisir au moins 2 exercices' : `Créer le ${blockLabel(sel.length).toLowerCase()}`}
           </button>
         </div>
