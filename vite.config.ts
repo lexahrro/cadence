@@ -7,6 +7,10 @@ const base = process.env.BASE_PATH ?? '/'
 
 export default defineConfig({
   base,
+  define: {
+    // Identifiant de version affiché en cas d'erreur et dans les Réglages
+    __BUILD__: JSON.stringify(`${(process.env.GITHUB_SHA ?? 'local').slice(0, 7)} ${new Date().toISOString().slice(0, 16).replace('T', ' ')}`),
+  },
   plugins: [
     react(),
     VitePWA({

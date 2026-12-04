@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import Header from '../components/Header'
+import { BUILD } from '../components/ErrorReport'
 import { useExercises } from '../data/hooks'
 import { deleteExercise, exerciseUsage, exportAll, importAll, renameExercise, setBodyweight } from '../data/repo'
 import { IconX } from '../components/Icons'
@@ -74,6 +75,7 @@ export default function Settings() {
       ))}
       {exMsg && <div className="small" style={{ marginBottom: 6, color: 'var(--danger)' }}>{exMsg}</div>}
       {!!exercises?.length && <div className="muted small">PDC : exercice au poids de corps, la charge saisie est un lest.</div>}
+      <div className="muted small" style={{ marginTop: 28 }}>Version {BUILD}</div>
     </>
   )
 }
