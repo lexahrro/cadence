@@ -1,33 +1,76 @@
 import { useState } from 'react'
 import { useExercises } from '../data/hooks'
-import { addExercise } from '../data/repo'
+import { addExercise, exerciseKey } from '../data/repo'
+import { blockLabel } from '../data/types'
 import Sheet from './Sheet'
 
-/** Choisir un exercice existant ou en créer un nouveau à la volée. */
-export default function ExercisePicker({ exclude = [], onPick, onClose }: { exclude?: string[]; onPick: (id: string) => void; onClose: () => void }) {
+/**
+ * Choisir un exercice existant ou en créer un à la volée.
+ * En mode multi (bi-set / circuit), on coche au moins 2 exercices puis on valide.
+ */
+export default function ExercisePicker({ exclude = [], multi = false, onPick, onClose }: {
+  exclude?: string[]
+  multi?: boolean
+  onPick: (ids: string[]) => void
+  onClose: () => void
+}) {
   const exercises = useExercises()
   const [q, setQ] = useState('')
-  const query = q.trim().toLowerCase()
-  const list = (exercises ?? []).filter((e) => !exclude.includes(e.id) && e.name.toLowerCase().includes(query))
-  const exact = exercises?.some((e) => e.name.toLowerCase() === query)
+  const [sel, setSel] = useState<string[]>([])
+  const [busy, setBusy] = useState(false)
+  const query = exerciseKey(q)
+  const exact = exercises?.find((e) => exerciseKey(e.name) === query)
+  const list = (exercises ?? []).filter((e) => !exclude.includes(e.id) && (!query || exerciseKey(e.name).includes(query)))
+  const names = new Map((exercises ?? []).map((e) => [e.id, e.name]))
 
+  const choose = (id: string, typed = q) => {
+    if (!multi) return onPick([id])
+    setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
+    // Ne vide la recherche que si elle n'a pas changé entre-temps
+    setQ((cur) => (cur === typed ? '' : cur))
+  }
   const create = async () => {
-    const e = await addExercise(q)
-    onPick(e.id)
+    if (busy) return
+    setBusy(true)
+    const typed = q
+    try { choose((await addExercise(typed)).id, typed) } finally { setBusy(false) }
   }
 
   return (
-    <Sheet title="Ajouter un exercice" onClose={onClose}>
-      <form onSubmit={(ev) => { ev.preventDefault(); if (query) (list.length === 1 && !exact ? onPick(list[0].id) : exact ? onPick(exercises!.find((e) => e.name.toLowerCase() === query)!.id) : create()) }}>
+    <Sheet title={multi ? 'Nouveau bi-set / circuit' : 'Ajouter un exercice'} onClose={onClose}>
+      {multi && (
+        <div className="muted small" style={{ marginBottom: 10 }}>
+          {sel.length ? sel.map((id, i) => `${String.fromCharCode(65 + i)}. ${names.get(id)}`).join('  ·  ') : 'Choisissez les exercices dans l’ordre d’enchaînement.'}
+        </div>
+      )}
+      <form onSubmit={(ev) => {
+        ev.preventDefault()
+        if (!query) return
+        if (exact) choose(exact.id)
+        else if (list.length === 1) choose(list[0].id)
+        else create()
+      }}>
         <input className="input" autoFocus placeholder="Rechercher ou créer…" value={q} onChange={(e) => setQ(e.target.value)} style={{ marginBottom: 10 }} />
       </form>
       {query && !exact && (
-        <button className="pick" onClick={create} style={{ color: 'var(--accent)' }}>+ Créer « {q.trim()} »</button>
+        <button className="pick" onClick={create} disabled={busy} style={{ color: 'var(--accent)' }}>+ Créer « {q.trim()} »</button>
       )}
-      {list.map((e) => (
-        <button key={e.id} className="pick" onClick={() => onPick(e.id)}>{e.name}</button>
-      ))}
+      {list.map((e) => {
+        const i = sel.indexOf(e.id)
+        return (
+          <button key={e.id} className={`pick ${i >= 0 ? 'on' : ''}`} onClick={() => choose(e.id)}>
+            {i >= 0 && <strong style={{ color: 'var(--accent)' }}>{String.fromCharCode(65 + i)}. </strong>}{e.name}
+          </button>
+        )
+      })}
       {!query && list.length === 0 && <div className="muted small" style={{ padding: 8 }}>Tapez le nom d'un exercice pour le créer.</div>}
+      {multi && (
+        <div style={{ position: 'sticky', bottom: 0, paddingTop: 12, background: 'var(--bg)' }}>
+          <button className="btn primary block" disabled={sel.length < 2} onClick={() => onPick(sel)}>
+            {sel.length < 2 ? 'Choisir au moins 2 exercices' : `Créer le ${blockLabel(sel.length).toLowerCase()}`}
+          </button>
+        </div>
+      )}
     </Sheet>
   )
 }

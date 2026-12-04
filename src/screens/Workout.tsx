@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import ExerciseBlock from '../components/ExerciseBlock'
+import SupersetBlock from '../components/SupersetBlock'
+import { flatIds, type Block, type Exercise } from '../data/types'
 import ExercisePicker from '../components/ExercisePicker'
 import Header from '../components/Header'
 import RestTimer, { type RestState } from '../components/RestTimer'
@@ -10,6 +12,7 @@ import { deleteSession, finishWorkout, setsOfSession, updateSession } from '../d
 import { useNow } from '../lib/useNow'
 
 const REST_KEY = 'cadence.rest'
+const keyOf = (b: Block) => b.join('+')
 
 function Elapsed({ since }: { since: number }) {
   const now = useNow()
@@ -26,7 +29,8 @@ export default function Workout() {
   const exercises = useExercises()
   const templates = useTemplates()
   const sets = useLiveQuery(() => (session ? setsOfSession(session.id) : []), [session?.id])
-  const [picking, setPicking] = useState(false)
+  const leaving = useRef(false)
+  const [picking, setPicking] = useState<'single' | 'multi' | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
   const [rest, setRestState] = useState<RestState | null>(() => {
     try { return JSON.parse(localStorage.getItem(REST_KEY) ?? 'null') } catch { return null }
@@ -37,28 +41,33 @@ export default function Workout() {
     else localStorage.removeItem(REST_KEY)
   }
 
-  // Exercice ouvert par défaut : le premier sans série, sinon le dernier.
+  // Bloc ouvert par défaut : le premier sans série, sinon le dernier.
   useEffect(() => {
     if (!session || openId || !sets) return
-    const ids = session.exerciseIds
-    setOpenId(ids.find((id) => !sets.some((s) => s.exerciseId === id)) ?? ids[ids.length - 1] ?? null)
+    const bs = session.blocks
+    const target = bs.find((b) => !sets.some((s) => b.includes(s.exerciseId))) ?? bs[bs.length - 1]
+    setOpenId(target ? keyOf(target) : null)
   }, [session, sets, openId])
 
+  // leaving : évite la redirection vers l'accueil pendant qu'on termine/annule la séance
+  if (leaving.current) return null
   if (session === null) return <Navigate to="/" replace />
   if (!session || !exercises || !sets) return null
 
   const byId = new Map(exercises.map((e) => [e.id, e]))
   const title = sessionTitle(session, templates) ?? 'Séance libre'
 
-  const addEx = async (id: string) => {
-    setPicking(false)
-    await updateSession(session.id, { exerciseIds: [...session.exerciseIds, id] })
-    setOpenId(id)
+  const addBlock = async (block: Block) => {
+    setPicking(null)
+    await updateSession(session.id, { blocks: [...session.blocks, block] })
+    setOpenId(keyOf(block))
   }
+  const logged = (sec: number) => setRest({ end: Date.now() + sec * 1000, total: sec })
 
   const finish = async () => {
     if (sets.length === 0 && !confirm('Aucune série enregistrée. Terminer quand même ?')) return
     setRest(null)
+    leaving.current = true
     await finishWorkout(session)
     nav(`/session/${session.id}`, { replace: true })
   }
@@ -66,6 +75,7 @@ export default function Workout() {
   const cancel = async () => {
     if (!confirm('Supprimer cette séance et toutes ses séries ?')) return
     setRest(null)
+    leaving.current = true
     await deleteSession(session.id)
     nav('/', { replace: true })
   }
@@ -74,26 +84,30 @@ export default function Workout() {
     <>
       <Header title={title} sub={<>Séance en cours · {session.startedAt && <Elapsed since={session.startedAt} />}</>} back />
 
-      {session.exerciseIds.length === 0 && <div className="empty">Ajoutez un premier exercice pour commencer.</div>}
+      {session.blocks.length === 0 && <div className="empty">Ajoutez un exercice ou un bi-set pour commencer.</div>}
 
-      {session.exerciseIds.map((id) => {
-        const ex = byId.get(id)
-        if (!ex) return null
-        return (
-          <ExerciseBlock
-            key={id}
-            sessionId={session.id}
-            exercise={ex}
-            sets={sets.filter((s) => s.exerciseId === id)}
-            open={openId === id}
-            onOpen={() => setOpenId(id)}
-            onLogged={(sec) => setRest({ end: Date.now() + sec * 1000, total: sec })}
-            onRemove={() => updateSession(session.id, { exerciseIds: session.exerciseIds.filter((x) => x !== id) })}
-          />
+      {session.blocks.map((block) => {
+        const key = keyOf(block)
+        const exs = block.map((id) => byId.get(id)).filter((e): e is Exercise => !!e)
+        if (!exs.length) return null
+        const common = {
+          sessionId: session.id,
+          open: openId === key,
+          onOpen: () => setOpenId(key),
+          onLogged: logged,
+          onRemove: () => updateSession(session.id, { blocks: session.blocks.filter((b) => keyOf(b) !== key) }),
+        }
+        return exs.length === 1 ? (
+          <ExerciseBlock key={key} exercise={exs[0]} sets={sets.filter((s) => s.exerciseId === exs[0].id)} {...common} />
+        ) : (
+          <SupersetBlock key={key} exercises={exs} sets={sets.filter((s) => block.includes(s.exerciseId))} {...common} />
         )
       })}
 
-      <button className="btn block" style={{ marginTop: 12 }} onClick={() => setPicking(true)}>+ Ajouter un exercice</button>
+      <div className="grid2" style={{ marginTop: 12 }}>
+        <button className="btn" onClick={() => setPicking('single')}>+ Exercice</button>
+        <button className="btn" onClick={() => setPicking('multi')}>+ Bi-set</button>
+      </div>
 
       <div className="stack" style={{ marginTop: 28 }}>
         <button className="btn primary block" onClick={finish}>Terminer la séance</button>
@@ -102,7 +116,7 @@ export default function Workout() {
 
       {rest && <div style={{ height: 80 }} />}
       {rest && <RestTimer rest={rest} onChange={setRest} />}
-      {picking && <ExercisePicker exclude={session.exerciseIds} onPick={addEx} onClose={() => setPicking(false)} />}
+      {picking && <ExercisePicker multi={picking === 'multi'} exclude={flatIds(session.blocks)} onPick={addBlock} onClose={() => setPicking(null)} />}
     </>
   )
 }

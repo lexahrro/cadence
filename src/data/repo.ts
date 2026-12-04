@@ -2,8 +2,8 @@
  * Seul point d'écriture dans la base. Toute modif passe par ici pour que
  * updatedAt / deletedAt soient toujours tenus à jour (base de la synchro v2).
  */
-import { db } from './db'
-import type { Exercise, Session, Sport, SyncFields, Template, WorkoutSet } from './types'
+import { db, toBlocks } from './db'
+import type { Block, Exercise, Session, Sport, SyncFields, Template, WorkoutSet } from './types'
 import { todayKey } from '../lib/dates'
 
 type New<T> = Omit<T, keyof SyncFields>
@@ -26,7 +26,7 @@ export async function addSession(data: Partial<New<Session>> & { sport: Sport })
     note: '',
     distanceKm: null,
     templateId: null,
-    exerciseIds: [],
+    blocks: [],
     ...data,
   })
   await db.sessions.add(s)
@@ -58,7 +58,7 @@ export async function startWorkout(template?: Template) {
     status: 'active',
     startedAt: Date.now(),
     templateId: template?.id ?? null,
-    exerciseIds: template ? [...template.exerciseIds] : [],
+    blocks: template ? template.blocks.map((b) => [...b]) : [],
   })
 }
 
@@ -73,17 +73,98 @@ export async function listExercises() {
   return (await db.exercises.orderBy('name').toArray()).filter(alive)
 }
 
+/** Clé de comparaison : casse, accents et espaces ignorés ("Leg  extension" = "leg extension") */
+export const exerciseKey = (name: string) =>
+  name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase()
+
+const cleanName = (name: string) => name.replace(/\s+/g, ' ').trim()
+
+/** Crée un exercice, ou renvoie celui qui existe déjà sous ce nom. Transaction : pas de doublon en cas de double tap. */
 export async function addExercise(name: string) {
-  const clean = name.trim()
-  const existing = (await listExercises()).find((e) => e.name.toLowerCase() === clean.toLowerCase())
-  if (existing) return existing
-  const e = stamp<Exercise>({ name: clean })
-  await db.exercises.add(e)
-  return e
+  return db.transaction('rw', db.exercises, async () => {
+    const key = exerciseKey(name)
+    const existing = (await listExercises()).find((e) => exerciseKey(e.name) === key)
+    if (existing) return existing
+    const e = stamp<Exercise>({ name: cleanName(name) })
+    await db.exercises.add(e)
+    return e
+  })
 }
 
+/** Renomme ; refusé (false) si le nom est déjà pris par un autre exercice. */
 export async function renameExercise(id: string, name: string) {
-  await db.exercises.update(id, { name: name.trim(), updatedAt: Date.now() })
+  const key = exerciseKey(name)
+  if (!key) return false
+  if ((await listExercises()).some((e) => e.id !== id && exerciseKey(e.name) === key)) return false
+  await db.exercises.update(id, { name: cleanName(name), updatedAt: Date.now() })
+  return true
+}
+
+/** Nombre de séries enregistrées pour un exercice */
+export async function exerciseUsage(id: string) {
+  return (await db.sets.where('exerciseId').equals(id).toArray()).filter(alive).length
+}
+
+/**
+ * Supprime un exercice (suppression logique) et le retire des modèles.
+ * Les séances passées gardent leurs séries, affichées sous le nom d'origine.
+ */
+export async function deleteExercise(id: string) {
+  const now = Date.now()
+  await db.transaction('rw', db.exercises, db.templates, async () => {
+    await db.exercises.update(id, { deletedAt: now, updatedAt: now })
+    await db.templates.toCollection().modify((t) => {
+      const blocks = t.blocks.map((b) => b.filter((x) => x !== id)).filter((b) => b.length)
+      if (blocks.flat().length !== t.blocks.flat().length) Object.assign(t, { blocks, updatedAt: now })
+    })
+  })
+}
+
+/**
+ * Fusionne les exercices en double (même nom à la casse/aux accents près) :
+ * on garde le plus ancien et on reporte séries, séances et modèles dessus. Idempotent.
+ */
+export async function mergeDuplicateExercises() {
+  return db.transaction('rw', [db.exercises, db.sets, db.sessions, db.templates], async () => {
+    const list = (await db.exercises.toArray()).filter(alive).sort((a, b) => a.createdAt - b.createdAt)
+    const keep = new Map<string, Exercise>()
+    const remap = new Map<string, string>()
+    for (const e of list) {
+      const k = exerciseKey(e.name)
+      const first = keep.get(k)
+      if (!first) keep.set(k, e)
+      else {
+        remap.set(e.id, first.id)
+        if (e.bodyweight && !first.bodyweight) first.bodyweight = true
+      }
+    }
+    if (!remap.size) return 0
+    const now = Date.now()
+    const fix = (blocks: Block[]) => {
+      const seen = new Set<string>()
+      return blocks
+        .map((b) => b.map((id) => remap.get(id) ?? id).filter((id) => (seen.has(id) ? false : (seen.add(id), true))))
+        .filter((b) => b.length)
+    }
+    const changed = (a: Block[], b: Block[]) => JSON.stringify(a) !== JSON.stringify(b)
+    await db.exercises.bulkPut([...keep.values()].map((e) => ({ ...e, updatedAt: now })))
+    await db.exercises.where('id').anyOf([...remap.keys()]).modify({ deletedAt: now, updatedAt: now })
+    await db.sets.where('exerciseId').anyOf([...remap.keys()]).modify((s) => {
+      s.exerciseId = remap.get(s.exerciseId)!
+      s.updatedAt = now
+    })
+    for (const table of [db.sessions, db.templates] as const) {
+      await (table as typeof db.templates).toCollection().modify((r) => {
+        const blocks = fix(r.blocks ?? [])
+        if (changed(blocks, r.blocks ?? [])) Object.assign(r, { blocks, updatedAt: now })
+      })
+    }
+    return remap.size
+  })
+}
+
+export async function setBodyweight(id: string, bodyweight: boolean) {
+  await db.exercises.update(id, { bodyweight, updatedAt: Date.now() })
 }
 
 // ---------- Séries ----------
@@ -107,6 +188,17 @@ export async function setsOfSession(sessionId: string) {
   return (await db.sets.where('sessionId').equals(sessionId).sortBy('doneAt')).filter(alive)
 }
 
+/** Enregistre un tour de bi-set / circuit : une série par exercice, même horodatage. */
+export async function addRound(sessionId: string, rows: Omit<New<WorkoutSet>, 'sessionId' | 'doneAt'>[]) {
+  const doneAt = Date.now()
+  await db.sets.bulkAdd(rows.map((r, i) => stamp<WorkoutSet>({ ...r, sessionId, doneAt: doneAt + i })))
+}
+
+export async function deleteSets(ids: string[]) {
+  const now = Date.now()
+  await db.sets.where('id').anyOf(ids).modify({ deletedAt: now, updatedAt: now })
+}
+
 /** Dernière série enregistrée pour un exercice (sert au préremplissage). */
 export async function lastSetOf(exerciseId: string) {
   const list = await db.sets
@@ -123,12 +215,12 @@ export async function listTemplates() {
   return (await db.templates.orderBy('name').toArray()).filter(alive)
 }
 
-export async function saveTemplate(t: { id?: string; name: string; exerciseIds: string[] }) {
+export async function saveTemplate(t: { id?: string; name: string; blocks: Block[] }) {
   if (t.id) {
-    await db.templates.update(t.id, { name: t.name, exerciseIds: t.exerciseIds, updatedAt: Date.now() })
+    await db.templates.update(t.id, { name: t.name, blocks: t.blocks, updatedAt: Date.now() })
     return t.id
   }
-  const n = stamp<Template>({ name: t.name, exerciseIds: t.exerciseIds })
+  const n = stamp<Template>({ name: t.name, blocks: t.blocks })
   await db.templates.add(n)
   return n.id
 }
@@ -143,7 +235,7 @@ export async function deleteTemplate(id: string) {
 export async function exportAll() {
   return {
     app: 'cadence',
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     sessions: await db.sessions.toArray(),
     exercises: await db.exercises.toArray(),
@@ -155,6 +247,9 @@ export async function exportAll() {
 /** Fusionne une sauvegarde : pour chaque id, la version la plus récente gagne. */
 export async function importAll(data: Awaited<ReturnType<typeof exportAll>>) {
   if (data?.app !== 'cadence') throw new Error('Fichier non reconnu')
+  // Sauvegardes v1 : exerciseIds → blocks
+  data.sessions?.forEach(toBlocks)
+  data.templates?.forEach(toBlocks)
   await db.transaction('rw', [db.sessions, db.exercises, db.sets, db.templates], async () => {
     for (const [table, rows] of [
       [db.sessions, data.sessions],
@@ -168,4 +263,5 @@ export async function importAll(data: Awaited<ReturnType<typeof exportAll>>) {
       }
     }
   })
+  await mergeDuplicateExercises()
 }

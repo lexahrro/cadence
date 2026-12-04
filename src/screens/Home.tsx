@@ -4,9 +4,9 @@ import Header from '../components/Header'
 import { IconGear } from '../components/Icons'
 import SessionItem from '../components/SessionItem'
 import Sheet from '../components/Sheet'
-import { sessionTitle, useActiveWorkout, useSessions, useSetCounts, useTemplates } from '../data/hooks'
+import { sessionTitle, useActiveWorkout, useExercises, useSessions, useSetCounts, useTemplates } from '../data/hooks'
 import { startWorkout } from '../data/repo'
-import { SPORT_LABEL, type Sport, type Template } from '../data/types'
+import { describeBlocks, SPORT_LABEL, type Sport, type Template } from '../data/types'
 import { addDays, dayKey, formatLong, startOfWeek, todayKey } from '../lib/dates'
 
 const SPORTS: Sport[] = ['workout', 'run', 'tennis']
@@ -18,6 +18,8 @@ export default function Home() {
   const active = useActiveWorkout()
   const counts = useSetCounts()
   const [picking, setPicking] = useState(false)
+  const exercises = useExercises()
+  const names = new Map((exercises ?? []).map((e) => [e.id, e.name]))
 
   const weekStart = dayKey(startOfWeek(new Date()))
   const weekEnd = dayKey(addDays(startOfWeek(new Date()), 6))
@@ -78,7 +80,7 @@ export default function Home() {
           {templates?.map((t) => (
             <button key={t.id} className="pick" onClick={() => start(t)}>
               <strong>{t.name}</strong>
-              <div className="muted small">{t.exerciseIds.length} exercice{t.exerciseIds.length > 1 ? 's' : ''}</div>
+              <div className="muted small ellipsis">{describeBlocks(t.blocks, names) || 'Aucun exercice'}</div>
             </button>
           ))}
         </Sheet>

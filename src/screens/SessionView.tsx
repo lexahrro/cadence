@@ -6,9 +6,10 @@ import Header from '../components/Header'
 import SessionForm from '../components/SessionForm'
 import Sheet from '../components/Sheet'
 import { db } from '../data/db'
-import { sessionTitle, useExercises, useTemplates } from '../data/hooks'
-import { deleteSession, deleteSet, saveTemplate, setsOfSession, updateSession } from '../data/repo'
-import { SPORT_LABEL, type Session } from '../data/types'
+import { sessionTitle, useAllExercises, useTemplates } from '../data/hooks'
+import { deleteSession, deleteSet, deleteSets, saveTemplate, setsOfSession, updateSession } from '../data/repo'
+import { blockLabel, describeBlocks, flatIds, SPORT_LABEL, type Block, type Exercise, type Session, type WorkoutSet } from '../data/types'
+import { RoundLine, toRounds } from '../components/SupersetBlock'
 import { formatLong } from '../lib/dates'
 import { durationToInput, formatDuration, formatNum, parseDuration } from '../lib/format'
 
@@ -53,7 +54,7 @@ export default function SessionView() {
 }
 
 function WorkoutDetail({ session }: { session: Session }) {
-  const exercises = useExercises()
+  const exercises = useAllExercises()
   const sets = useLiveQuery(() => setsOfSession(session.id), [session.id])
   const [saving, setSaving] = useState(false)
   const [name, setName] = useState('')
@@ -64,7 +65,10 @@ function WorkoutDetail({ session }: { session: Session }) {
 
   if (!exercises || !sets) return null
   const byId = new Map(exercises.map((e) => [e.id, e]))
-  const ids = [...new Set([...session.exerciseIds, ...sets.map((s) => s.exerciseId)])]
+  // Blocs de la séance + exercices orphelins (séries sans bloc)
+  const inBlocks = new Set(flatIds(session.blocks))
+  const blocks: Block[] = [...session.blocks, ...[...new Set(sets.map((s) => s.exerciseId))].filter((id) => !inBlocks.has(id)).map((id) => [id])]
+  const names = new Map(exercises.map((e) => [e.id, e.name]))
   const volume = sets.reduce((a, s) => a + s.reps * s.weight, 0)
 
   const dirty = date !== session.date || note !== session.note || parseDuration(duration) !== session.durationMin
@@ -74,16 +78,33 @@ function WorkoutDetail({ session }: { session: Session }) {
       <div className="kpis">
         <div className="kpi"><div className="v">{formatDuration(session.durationMin)}</div><div className="l">durée</div></div>
         <div className="kpi"><div className="v">{sets.length}</div><div className="l">séries</div></div>
-        <div className="kpi"><div className="v">{volume >= 1000 ? `${formatNum(Math.round(volume / 100) / 10)} t` : `${formatNum(volume)} kg`}</div><div className="l">volume</div></div>
+        {volume > 0 ? (
+          <div className="kpi"><div className="v">{volume >= 1000 ? `${formatNum(Math.round(volume / 100) / 10)} t` : `${formatNum(volume)} kg`}</div><div className="l">volume</div></div>
+        ) : (
+          <div className="kpi"><div className="v">{sets.reduce((a, s) => a + s.reps, 0)}</div><div className="l">reps</div></div>
+        )}
       </div>
 
-      {ids.map((id) => {
-        const list = sets.filter((s) => s.exerciseId === id)
+      {blocks.map((block) => {
+        const exs = block.map((id) => byId.get(id) ?? ({ id, name: 'Exercice supprimé' } as Exercise))
+        const list = sets.filter((s) => block.includes(s.exerciseId))
+        if (exs.length > 1) {
+          return (
+            <div className="ex-card" key={block.join('+')} style={{ marginTop: 12 }}>
+              <div className="small" style={{ color: 'var(--accent)', fontWeight: 600 }}>{blockLabel(exs.length)}</div>
+              <div className="ex-head"><h3>{exs.map((e) => e.name).join(' + ')}</h3></div>
+              {list.length === 0 && <div className="muted small">Aucun tour</div>}
+              {toRounds(exs, list).map((r, i) => (
+                <RoundLine key={i} round={r} i={i} exercises={exs} onDelete={() => confirm('Supprimer ce tour ?') && deleteSets(r.filter((x): x is WorkoutSet => !!x).map((x) => x.id))} />
+              ))}
+            </div>
+          )
+        }
         return (
-          <div className="ex-card" key={id} style={{ marginTop: 12 }}>
-            <div className="ex-head"><h3>{byId.get(id)?.name ?? 'Exercice supprimé'}</h3></div>
+          <div className="ex-card" key={block[0]} style={{ marginTop: 12 }}>
+            <div className="ex-head"><h3>{exs[0].name}</h3></div>
             {list.length === 0 && <div className="muted small">Aucune série</div>}
-            {list.map((s, i) => <SetLine key={s.id} s={s} i={i} onDelete={() => confirm('Supprimer cette série ?') && deleteSet(s.id)} />)}
+            {list.map((s, i) => <SetLine key={s.id} s={s} i={i} bodyweight={exs[0].bodyweight} onDelete={() => confirm('Supprimer cette série ?') && deleteSet(s.id)} />)}
           </div>
         )
       })}
@@ -100,7 +121,7 @@ function WorkoutDetail({ session }: { session: Session }) {
         }}>Enregistrer les modifications</button>
       )}
 
-      {ids.length > 0 && (
+      {blocks.length > 0 && (
         <button className="btn block" style={{ marginTop: 12 }} disabled={saved} onClick={() => setSaving(true)}>
           {saved ? 'Modèle enregistré' : 'Enregistrer comme modèle'}
         </button>
@@ -111,12 +132,12 @@ function WorkoutDetail({ session }: { session: Session }) {
           <form onSubmit={async (e) => {
             e.preventDefault()
             if (!name.trim()) return
-            await saveTemplate({ name: name.trim(), exerciseIds: ids })
+            await saveTemplate({ name: name.trim(), blocks })
             setSaving(false)
             setSaved(true)
           }}>
             <input className="input" autoFocus placeholder="Nom du modèle (ex. Push)" value={name} onChange={(e) => setName(e.target.value)} />
-            <div className="muted small" style={{ margin: '10px 2px 16px' }}>{ids.map((id) => byId.get(id)?.name).filter(Boolean).join(' · ')}</div>
+            <div className="muted small" style={{ margin: '10px 2px 16px' }}>{describeBlocks(blocks, names)}</div>
             <button className="btn primary block" disabled={!name.trim()}>Enregistrer</button>
           </form>
         </Sheet>

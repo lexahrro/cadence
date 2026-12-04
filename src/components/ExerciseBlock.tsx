@@ -1,23 +1,23 @@
 import { useEffect, useState } from 'react'
-import { addSet, deleteSet, lastSetOf, updateSet } from '../data/repo'
+import { addSet, deleteSet, lastSetOf, setBodyweight, updateSet } from '../data/repo'
 import type { Exercise, WorkoutSet } from '../data/types'
-import { formatNum, formatRest } from '../lib/format'
+import { formatLoad, formatNum, formatRest } from '../lib/format'
 import { IconCheck, IconX } from './Icons'
 import Stepper from './Stepper'
 
-const RESTS = [60, 90, 120, 180]
-const RPES = [6, 7, 8, 9, 10]
+export const RESTS = [60, 90, 120, 180]
+export const RPES = [6, 7, 8, 9, 10]
 
-interface Entry { reps: number; weight: number; restSec: number; rpe: number | null }
-const DEFAULT: Entry = { reps: 10, weight: 0, restSec: 90, rpe: null }
-const toEntry = (s: WorkoutSet): Entry => ({ reps: s.reps, weight: s.weight, restSec: s.restSec, rpe: s.rpe })
+export interface Entry { reps: number; weight: number; restSec: number; rpe: number | null }
+export const DEFAULT: Entry = { reps: 10, weight: 0, restSec: 90, rpe: null }
+export const toEntry = (s: WorkoutSet): Entry => ({ reps: s.reps, weight: s.weight, restSec: s.restSec, rpe: s.rpe })
 
-export function SetLine({ s, i, onTap, onDelete, editing }: { s: WorkoutSet; i: number; onTap?: () => void; onDelete?: () => void; editing?: boolean }) {
+export function SetLine({ s, i, bodyweight, onTap, onDelete, editing }: { s: WorkoutSet; i: number; bodyweight?: boolean; onTap?: () => void; onDelete?: () => void; editing?: boolean }) {
   return (
     <div className="set-row" style={editing ? { color: 'var(--accent)' } : undefined}>
       <span className="i">{i + 1}</span>
       <div onClick={onTap} style={{ cursor: onTap ? 'pointer' : undefined }}>
-        <strong>{s.reps}</strong> × <strong>{formatNum(s.weight)}</strong> kg
+        <strong>{s.reps}</strong> × <strong>{formatLoad(s.weight, bodyweight)}</strong>
         <span className="meta"> · repos {formatRest(s.restSec)}{s.rpe != null && ` · RPE ${formatNum(s.rpe)}`}</span>
       </div>
       {onDelete && <button aria-label="Supprimer la série" onClick={onDelete}><IconX /></button>}
@@ -78,6 +78,7 @@ export default function ExerciseBlock({
           key={s.id}
           s={s}
           i={i}
+          bodyweight={exercise.bodyweight}
           editing={editId === s.id}
           onTap={() => { onOpen(); setEditId(s.id); setEntry(toEntry(s)) }}
           onDelete={() => { if (editId === s.id) setEditId(null); deleteSet(s.id) }}
@@ -88,7 +89,10 @@ export default function ExerciseBlock({
         <div className="entry">
           <div className="steppers">
             <Stepper value={e.reps} step={1} unit="reps" onChange={(reps) => patch({ reps })} />
-            <Stepper value={e.weight} step={2.5} unit="kg" onChange={(weight) => patch({ weight })} />
+            <Stepper value={e.weight} step={exercise.bodyweight ? 5 : 2.5} unit={exercise.bodyweight ? 'lest kg' : 'kg'} onChange={(weight) => patch({ weight })} />
+          </div>
+          <div className="opts">
+            <button className={`chip ${exercise.bodyweight ? 'on' : ''}`} onClick={() => setBodyweight(exercise.id, !exercise.bodyweight)}>Poids de corps</button>
           </div>
           <div className="opts">
             <span className="muted small" style={{ width: 44 }}>Repos</span>

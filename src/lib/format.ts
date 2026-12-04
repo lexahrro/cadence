@@ -50,3 +50,9 @@ export function durationToInput(min: number | null) {
   const p = (n: number) => String(n).padStart(2, '0')
   return h ? `${h}:${p(m)}:${p(s)}` : s ? `${m}:${p(s)}` : String(m)
 }
+
+/** Charge affichée : "60 kg", "PDC" ou "PDC +10 kg" */
+export function formatLoad(weight: number, bodyweight?: boolean) {
+  if (!bodyweight) return `${formatNum(weight)} kg`
+  return weight ? `PDC +${formatNum(weight)} kg` : 'PDC'
+}

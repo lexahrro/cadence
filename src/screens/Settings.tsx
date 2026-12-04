@@ -1,13 +1,15 @@
 import { useRef, useState } from 'react'
 import Header from '../components/Header'
 import { useExercises } from '../data/hooks'
-import { exportAll, importAll, renameExercise } from '../data/repo'
+import { deleteExercise, exerciseUsage, exportAll, importAll, renameExercise, setBodyweight } from '../data/repo'
+import { IconX } from '../components/Icons'
 import { todayKey } from '../lib/dates'
 
 export default function Settings() {
   const file = useRef<HTMLInputElement>(null)
   const exercises = useExercises()
   const [msg, setMsg] = useState('')
+  const [exMsg, setExMsg] = useState('')
 
   const doExport = async () => {
     const data = await exportAll()
@@ -48,14 +50,30 @@ export default function Settings() {
       <h2 className="section">Exercices</h2>
       {exercises?.length === 0 && <div className="empty">Les exercices créés pendant les séances apparaîtront ici.</div>}
       {exercises?.map((e) => (
-        <input
-          key={e.id}
-          className="input"
-          style={{ marginBottom: 8 }}
-          defaultValue={e.name}
-          onBlur={(ev) => ev.target.value.trim() && ev.target.value.trim() !== e.name && renameExercise(e.id, ev.target.value)}
-        />
+        <div className="row" key={e.id} style={{ marginBottom: 8, gap: 6 }}>
+          <input
+            key={e.name}
+            className="input grow"
+            defaultValue={e.name}
+            onBlur={async (ev) => {
+              const v = ev.target.value
+              if (!v.trim() || v.trim() === e.name) return
+              if (!(await renameExercise(e.id, v))) {
+                ev.target.value = e.name
+                setExMsg(`« ${v.trim()} » existe déjà.`)
+              }
+            }}
+          />
+          <button className={`chip ${e.bodyweight ? 'on' : ''}`} onClick={() => setBodyweight(e.id, !e.bodyweight)}>PDC</button>
+          <button className="icon-btn" style={{ background: 'transparent' }} aria-label={`Supprimer ${e.name}`} onClick={async () => {
+            const n = await exerciseUsage(e.id)
+            const txt = n ? `Supprimer « ${e.name} » ? Ses ${n} série${n > 1 ? 's' : ''} restent dans l'historique.` : `Supprimer « ${e.name} » ?`
+            if (confirm(txt)) await deleteExercise(e.id)
+          }}><IconX /></button>
+        </div>
       ))}
+      {exMsg && <div className="small" style={{ marginBottom: 6, color: 'var(--danger)' }}>{exMsg}</div>}
+      {!!exercises?.length && <div className="muted small">PDC : exercice au poids de corps, la charge saisie est un lest.</div>}
     </>
   )
 }

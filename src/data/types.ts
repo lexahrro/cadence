@@ -26,12 +26,20 @@ export interface Session extends SyncFields {
   distanceKm: number | null
   /** Muscu : modèle d'origine */
   templateId: string | null
-  /** Muscu : ordre des exercices de la séance */
-  exerciseIds: string[]
+  /**
+   * Muscu : blocs d'exercices dans l'ordre. Un bloc d'un seul exercice = exercice classique,
+   * deux ou plus = bi-set / tri-set / circuit (les exercices s'enchaînent, repos après le tour).
+   */
+  blocks: Block[]
 }
+
+/** Liste d'ids d'exercices */
+export type Block = string[]
 
 export interface Exercise extends SyncFields {
   name: string
+  /** Poids de corps : la charge saisie est un lest (0 = sans lest) */
+  bodyweight?: boolean
 }
 
 export interface WorkoutSet extends SyncFields {
@@ -46,11 +54,21 @@ export interface WorkoutSet extends SyncFields {
 
 export interface Template extends SyncFields {
   name: string
-  exerciseIds: string[]
+  blocks: Block[]
 }
+
+export const blockLabel = (n: number) => (n === 2 ? 'Bi-set' : n === 3 ? 'Tri-set' : 'Circuit')
+export const flatIds = (blocks: Block[]) => blocks.flat()
 
 export const SPORT_LABEL: Record<Sport, string> = {
   workout: 'Muscu',
   run: 'Course',
   tennis: 'Tennis',
 }
+
+/** "Tractions + Dips · Squat" */
+export const describeBlocks = (blocks: Block[], names: Map<string, string>) =>
+  blocks
+    .map((b) => b.map((id) => names.get(id)).filter(Boolean).join(' + '))
+    .filter(Boolean)
+    .join(' · ')

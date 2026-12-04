@@ -16,6 +16,25 @@ db.version(1).stores({
   templates: 'id, name, updatedAt',
 })
 
+// v2 : exerciseIds → blocks (bi-sets)
+const toBlocks = (r: any) => {
+  if (!r.blocks) r.blocks = (r.exerciseIds ?? []).map((id: string) => [id])
+  delete r.exerciseIds
+}
+db.version(2)
+  .stores({
+    sessions: 'id, date, sport, status, updatedAt',
+    exercises: 'id, name, updatedAt',
+    sets: 'id, sessionId, exerciseId, [exerciseId+doneAt], updatedAt',
+    templates: 'id, name, updatedAt',
+  })
+  .upgrade(async (tx) => {
+    await tx.table('sessions').toCollection().modify(toBlocks)
+    await tx.table('templates').toCollection().modify(toBlocks)
+  })
+
+export { toBlocks }
+
 /** Demande au navigateur de ne pas purger les données locales. */
 export function requestPersistence() {
   navigator.storage?.persist?.().catch(() => {})

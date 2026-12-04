@@ -3,6 +3,7 @@ import Header from '../components/Header'
 import { IconChev } from '../components/Icons'
 import { useActiveWorkout, useExercises, useTemplates } from '../data/hooks'
 import { startWorkout } from '../data/repo'
+import { describeBlocks } from '../data/types'
 
 export default function Templates() {
   const nav = useNavigate()
@@ -22,7 +23,7 @@ export default function Templates() {
           <Link to={`/templates/${t.id}`} className="row">
             <div className="grow">
               <div style={{ fontWeight: 600 }}>{t.name}</div>
-              <div className="muted small ellipsis">{t.exerciseIds.map((id) => names.get(id)).filter(Boolean).join(' · ') || 'Aucun exercice'}</div>
+              <div className="muted small ellipsis">{describeBlocks(t.blocks, names) || 'Aucun exercice'}</div>
             </div>
             <IconChev />
           </Link>
