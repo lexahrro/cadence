@@ -10,11 +10,13 @@ import Templates from './screens/Templates'
 import TemplateEdit from './screens/TemplateEdit'
 import Settings from './screens/Settings'
 import { ErrorBoundary, GlobalErrors } from './components/ErrorReport'
+import { ConfirmProvider } from './components/Confirm'
 
 // HashRouter : fonctionne sur n'importe quel hébergeur statique (GitHub Pages compris) sans réécriture d'URL.
 export default function App() {
   return (
     <HashRouter>
+      <ConfirmProvider>
       <div className="app">
         <GlobalErrors />
         <ErrorBoundary>
@@ -33,6 +35,7 @@ export default function App() {
         </ErrorBoundary>
       </div>
       <TabBar />
+      </ConfirmProvider>
     </HashRouter>
   )
 }

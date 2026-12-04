@@ -3,6 +3,7 @@ import { useExercises } from '../data/hooks'
 import { addExercise, exerciseKey } from '../data/repo'
 import { blockLabel } from '../data/types'
 import Sheet from './Sheet'
+import { guard } from '../lib/guard'
 
 /**
  * Choisir un exercice existant ou en créer un à la volée.
@@ -37,7 +38,7 @@ export default function ExercisePicker({ exclude = [], multi = false, onPick, on
     if (busy) return
     setBusy(true)
     const typed = q
-    try { choose((await addExercise(typed)).id, typed) } finally { setBusy(false) }
+    try { choose((await guard(addExercise(typed), 'création exercice')).id, typed) } finally { setBusy(false) }
   }
 
   return (

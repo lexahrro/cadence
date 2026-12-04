@@ -48,23 +48,6 @@ db.version(3)
     await tx.table('templates').toCollection().modify(toBlocks)
   })
 
-// Maintient exerciseIds à jour à chaque écriture de blocks
-for (const table of [db.sessions, db.templates] as const) {
-  ;(table as Dexie.Table<any, string>).hook('creating', (_pk, obj) => {
-    if (Array.isArray(obj.blocks)) obj.exerciseIds = obj.blocks.flat()
-  })
-  ;(table as Dexie.Table<any, string>).hook('updating', (mods: any) => {
-    if (Array.isArray(mods.blocks)) return { exerciseIds: mods.blocks.flat() }
-  })
-}
-
-// Une autre version de l'app (onglet ou PWA) met à jour la base : on recharge pour prendre le nouveau code.
-db.on('versionchange', () => {
-  db.close()
-  location.reload()
-  return false
-})
-
 export { toBlocks }
 
 /** Demande au navigateur de ne pas purger les données locales. */

@@ -5,11 +5,13 @@ import { useExercises } from '../data/hooks'
 import { deleteExercise, exerciseUsage, exportAll, importAll, renameExercise, setBodyweight } from '../data/repo'
 import { IconX } from '../components/Icons'
 import { todayKey } from '../lib/dates'
+import { useConfirm } from '../components/Confirm'
 
 export default function Settings() {
   const file = useRef<HTMLInputElement>(null)
   const exercises = useExercises()
   const [msg, setMsg] = useState('')
+  const ask = useConfirm()
   const [exMsg, setExMsg] = useState('')
 
   const doExport = async () => {
@@ -69,7 +71,7 @@ export default function Settings() {
           <button className="icon-btn" style={{ background: 'transparent' }} aria-label={`Supprimer ${e.name}`} onClick={async () => {
             const n = await exerciseUsage(e.id)
             const txt = n ? `Supprimer « ${e.name} » ? Ses ${n} série${n > 1 ? 's' : ''} restent dans l'historique.` : `Supprimer « ${e.name} » ?`
-            if (confirm(txt)) await deleteExercise(e.id)
+            if (await ask(txt, 'Supprimer')) await deleteExercise(e.id)
           }}><IconX /></button>
         </div>
       ))}

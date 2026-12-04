@@ -8,6 +8,7 @@ import { sessionTitle, useActiveWorkout, useExercises, useSessions, useSetCounts
 import { startWorkout } from '../data/repo'
 import { describeBlocks, SPORT_LABEL, type Sport, type Template } from '../data/types'
 import { addDays, dayKey, formatLong, startOfWeek, todayKey } from '../lib/dates'
+import { guard } from '../lib/guard'
 
 const SPORTS: Sport[] = ['workout', 'run', 'tennis']
 
@@ -26,7 +27,7 @@ export default function Home() {
   const week = (sessions ?? []).filter((s) => s.date >= weekStart && s.date <= weekEnd && s.status === 'done')
 
   const start = async (t?: Template) => {
-    await startWorkout(t)
+    await guard(startWorkout(t), 'démarrer')
     nav('/workout')
   }
 

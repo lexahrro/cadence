@@ -10,6 +10,8 @@ import RestTimer, { type RestState } from '../components/RestTimer'
 import { sessionTitle, useActiveWorkout, useExercises, useTemplates } from '../data/hooks'
 import { deleteSession, finishWorkout, setsOfSession, updateSession } from '../data/repo'
 import { useNow } from '../lib/useNow'
+import { guard } from '../lib/guard'
+import { useConfirm } from '../components/Confirm'
 
 const REST_KEY = 'cadence.rest'
 const keyOf = (b: Block) => b.join('+')
@@ -25,6 +27,7 @@ function Elapsed({ since }: { since: number }) {
 
 export default function Workout() {
   const nav = useNavigate()
+  const ask = useConfirm()
   const session = useActiveWorkout()
   const exercises = useExercises()
   const templates = useTemplates()
@@ -59,24 +62,24 @@ export default function Workout() {
 
   const addBlock = async (block: Block) => {
     setPicking(null)
-    await updateSession(session.id, { blocks: [...session.blocks, block] })
+    await guard(updateSession(session.id, { blocks: [...session.blocks, block] }), 'ajout exercice')
     setOpenId(keyOf(block))
   }
   const logged = (sec: number) => setRest({ end: Date.now() + sec * 1000, total: sec })
 
   const finish = async () => {
-    if (sets.length === 0 && !confirm('Aucune série enregistrée. Terminer quand même ?')) return
+    if (sets.length === 0 && !(await ask('Aucune série enregistrée. Terminer quand même ?', 'Terminer'))) return
     setRest(null)
     leaving.current = true
-    await finishWorkout(session)
+    await guard(finishWorkout(session), 'terminer')
     nav(`/session/${session.id}`, { replace: true })
   }
 
   const cancel = async () => {
-    if (!confirm('Supprimer cette séance et toutes ses séries ?')) return
+    if (!(await ask('Supprimer cette séance et toutes ses séries ?', 'Supprimer'))) return
     setRest(null)
     leaving.current = true
-    await deleteSession(session.id)
+    await guard(deleteSession(session.id), 'annuler')
     nav('/', { replace: true })
   }
 
