@@ -1,0 +1,88 @@
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import Header from '../components/Header'
+import { IconGear } from '../components/Icons'
+import SessionItem from '../components/SessionItem'
+import Sheet from '../components/Sheet'
+import { sessionTitle, useActiveWorkout, useSessions, useSetCounts, useTemplates } from '../data/hooks'
+import { startWorkout } from '../data/repo'
+import { SPORT_LABEL, type Sport, type Template } from '../data/types'
+import { addDays, dayKey, formatLong, startOfWeek, todayKey } from '../lib/dates'
+
+const SPORTS: Sport[] = ['workout', 'run', 'tennis']
+
+export default function Home() {
+  const nav = useNavigate()
+  const sessions = useSessions()
+  const templates = useTemplates()
+  const active = useActiveWorkout()
+  const counts = useSetCounts()
+  const [picking, setPicking] = useState(false)
+
+  const weekStart = dayKey(startOfWeek(new Date()))
+  const weekEnd = dayKey(addDays(startOfWeek(new Date()), 6))
+  const week = (sessions ?? []).filter((s) => s.date >= weekStart && s.date <= weekEnd && s.status === 'done')
+
+  const start = async (t?: Template) => {
+    await startWorkout(t)
+    nav('/workout')
+  }
+
+  return (
+    <>
+      <Header
+        title="Cadence"
+        sub={formatLong(todayKey())}
+        right={<Link to="/settings" className="icon-btn" aria-label="Réglages"><IconGear /></Link>}
+      />
+
+      {active ? (
+        <Link to="/workout" className="live-banner">
+          <span className="pulse" />
+          <span className="grow">Séance en cours</span>
+          <span>Reprendre</span>
+        </Link>
+      ) : (
+        <button className="btn primary block" style={{ height: 56, marginBottom: 10 }} onClick={() => (templates?.length ? setPicking(true) : start())}>
+          Démarrer une séance de muscu
+        </button>
+      )}
+
+      <div className="quick">
+        <Link to="/log/run" className="btn"><span className="dot run" />Course</Link>
+        <Link to="/log/tennis" className="btn"><span className="dot tennis" />Tennis</Link>
+      </div>
+
+      <h2 className="section">Cette semaine</h2>
+      <div className="kpis">
+        {SPORTS.map((sp) => (
+          <div className="kpi" key={sp}>
+            <div className="v">{week.filter((s) => s.sport === sp).length}</div>
+            <div className="l"><span className={`dot ${sp}`} />{SPORT_LABEL[sp]}</div>
+          </div>
+        ))}
+      </div>
+
+      <h2 className="section">Dernières séances</h2>
+      {sessions && sessions.length === 0 && <div className="empty">Aucune séance pour l'instant.</div>}
+      {sessions?.slice(0, 6).map((s) => (
+        <SessionItem key={s.id} s={s} title={sessionTitle(s, templates)} setCount={counts?.get(s.id) ?? 0} />
+      ))}
+
+      {picking && (
+        <Sheet title="Démarrer une séance" onClose={() => setPicking(false)}>
+          <button className="pick" onClick={() => start()}>
+            <strong>Séance libre</strong>
+            <div className="muted small">Ajouter les exercices au fur et à mesure</div>
+          </button>
+          {templates?.map((t) => (
+            <button key={t.id} className="pick" onClick={() => start(t)}>
+              <strong>{t.name}</strong>
+              <div className="muted small">{t.exerciseIds.length} exercice{t.exerciseIds.length > 1 ? 's' : ''}</div>
+            </button>
+          ))}
+        </Sheet>
+      )}
+    </>
+  )
+}
