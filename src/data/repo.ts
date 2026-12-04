@@ -10,7 +10,13 @@ type New<T> = Omit<T, keyof SyncFields>
 
 function stamp<T>(data: New<T>): T {
   const now = Date.now()
-  return { ...data, id: crypto.randomUUID(), createdAt: now, updatedAt: now, deletedAt: null } as T
+  return legacy({ ...data, id: crypto.randomUUID(), createdAt: now, updatedAt: now, deletedAt: null }) as T
+}
+
+/** Ajoute exerciseIds (liste aplatie des blocs) pour rester lisible par une ancienne version en cache. */
+function legacy<T extends object>(o: T): T {
+  const blocks = (o as { blocks?: Block[] }).blocks
+  return Array.isArray(blocks) ? { ...o, exerciseIds: blocks.flat() } : o
 }
 
 const alive = <T extends SyncFields>(r: T | undefined): r is T => !!r && r.deletedAt === null
@@ -34,7 +40,7 @@ export async function addSession(data: Partial<New<Session>> & { sport: Sport })
 }
 
 export async function updateSession(id: string, patch: Partial<New<Session>>) {
-  await db.sessions.update(id, { ...patch, updatedAt: Date.now() })
+  await db.sessions.update(id, legacy({ ...patch, updatedAt: Date.now() }))
 }
 
 export async function deleteSession(id: string) {
@@ -115,7 +121,7 @@ export async function deleteExercise(id: string) {
     await db.exercises.update(id, { deletedAt: now, updatedAt: now })
     await db.templates.toCollection().modify((t) => {
       const blocks = t.blocks.map((b) => b.filter((x) => x !== id)).filter((b) => b.length)
-      if (blocks.flat().length !== t.blocks.flat().length) Object.assign(t, { blocks, updatedAt: now })
+      if (blocks.flat().length !== t.blocks.flat().length) Object.assign(t, legacy({ blocks, updatedAt: now }))
     })
   })
 }
@@ -125,6 +131,9 @@ export async function deleteExercise(id: string) {
  * on garde le plus ancien et on reporte séries, séances et modèles dessus. Idempotent.
  */
 export async function mergeDuplicateExercises() {
+  // Lecture rapide hors transaction d'écriture : la plupart du temps il n'y a rien à fusionner.
+  const keys = (await listExercises()).map((e) => exerciseKey(e.name))
+  if (new Set(keys).size === keys.length) return 0
   return db.transaction('rw', [db.exercises, db.sets, db.sessions, db.templates], async () => {
     const list = (await db.exercises.toArray()).filter(alive).sort((a, b) => a.createdAt - b.createdAt)
     const keep = new Map<string, Exercise>()
@@ -156,7 +165,7 @@ export async function mergeDuplicateExercises() {
     for (const table of [db.sessions, db.templates] as const) {
       await (table as typeof db.templates).toCollection().modify((r) => {
         const blocks = fix(r.blocks ?? [])
-        if (changed(blocks, r.blocks ?? [])) Object.assign(r, { blocks, updatedAt: now })
+        if (changed(blocks, r.blocks ?? [])) Object.assign(r, legacy({ blocks, updatedAt: now }))
       })
     }
     return remap.size
@@ -217,7 +226,7 @@ export async function listTemplates() {
 
 export async function saveTemplate(t: { id?: string; name: string; blocks: Block[] }) {
   if (t.id) {
-    await db.templates.update(t.id, { name: t.name, blocks: t.blocks, updatedAt: Date.now() })
+    await db.templates.update(t.id, legacy({ name: t.name, blocks: t.blocks, updatedAt: Date.now() }))
     return t.id
   }
   const n = stamp<Template>({ name: t.name, blocks: t.blocks })

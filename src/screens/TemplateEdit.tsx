@@ -7,11 +7,14 @@ import { db } from '../data/db'
 import { useExercises } from '../data/hooks'
 import { deleteTemplate, saveTemplate } from '../data/repo'
 import { blockLabel, flatIds, type Block } from '../data/types'
+import { guard } from '../lib/guard'
+import { useConfirm } from '../components/Confirm'
 
 export default function TemplateEdit() {
   const { id } = useParams()
   const isNew = id === 'new'
   const nav = useNavigate()
+  const ask = useConfirm()
   const exercises = useExercises()
   const [name, setName] = useState('')
   const [ids, setIds] = useState<Block[]>([])
@@ -63,13 +66,13 @@ export default function TemplateEdit() {
 
       <div className="stack" style={{ marginTop: 28 }}>
         <button className="btn primary block" disabled={!name.trim()} onClick={async () => {
-          await saveTemplate({ id: isNew ? undefined : id, name: name.trim(), blocks: ids })
+          await guard(saveTemplate({ id: isNew ? undefined : id, name: name.trim(), blocks: ids }), 'enregistrer modèle')
           nav('/templates', { replace: true })
         }}>Enregistrer</button>
         {!isNew && (
           <button className="btn danger block" onClick={async () => {
-            if (!confirm('Supprimer ce modèle ?')) return
-            await deleteTemplate(id!)
+            if (!(await ask('Supprimer ce modèle ?', 'Supprimer'))) return
+            await guard(deleteTemplate(id!), 'supprimer modèle')
             nav('/templates', { replace: true })
           }}>Supprimer le modèle</button>
         )}

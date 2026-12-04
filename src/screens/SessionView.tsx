@@ -12,10 +12,13 @@ import { blockLabel, describeBlocks, flatIds, SPORT_LABEL, type Block, type Exer
 import { RoundLine, toRounds } from '../components/SupersetBlock'
 import { formatLong } from '../lib/dates'
 import { durationToInput, formatDuration, formatNum, parseDuration } from '../lib/format'
+import { guard } from '../lib/guard'
+import { useConfirm } from '../components/Confirm'
 
 export default function SessionView() {
   const { id } = useParams()
   const nav = useNavigate()
+  const ask = useConfirm()
   const session = useLiveQuery(async () => (await db.sessions.get(id!)) ?? null, [id])
   const templates = useTemplates()
 
@@ -24,8 +27,8 @@ export default function SessionView() {
   if (!session) return null
 
   const remove = async () => {
-    if (!confirm('Supprimer cette séance ?')) return
-    await deleteSession(session.id)
+    if (!(await ask('Supprimer cette séance ?', 'Supprimer'))) return
+    await guard(deleteSession(session.id), 'supprimer')
     nav(-1)
   }
 
@@ -37,7 +40,7 @@ export default function SessionView() {
           sport={session.sport}
           initial={session}
           submitLabel="Enregistrer les modifications"
-          onSubmit={async (v) => { await updateSession(session.id, v); nav(-1) }}
+          onSubmit={async (v) => { await guard(updateSession(session.id, v), 'modifier'); nav(-1) }}
         />
         <button className="btn danger block" style={{ marginTop: 8 }} onClick={remove}>Supprimer la séance</button>
       </>
@@ -55,6 +58,7 @@ export default function SessionView() {
 
 function WorkoutDetail({ session }: { session: Session }) {
   const exercises = useAllExercises()
+  const ask = useConfirm()
   const sets = useLiveQuery(() => setsOfSession(session.id), [session.id])
   const [saving, setSaving] = useState(false)
   const [name, setName] = useState('')
@@ -95,7 +99,7 @@ function WorkoutDetail({ session }: { session: Session }) {
               <div className="ex-head"><h3>{exs.map((e) => e.name).join(' + ')}</h3></div>
               {list.length === 0 && <div className="muted small">Aucun tour</div>}
               {toRounds(exs, list).map((r, i) => (
-                <RoundLine key={i} round={r} i={i} exercises={exs} onDelete={() => confirm('Supprimer ce tour ?') && deleteSets(r.filter((x): x is WorkoutSet => !!x).map((x) => x.id))} />
+                <RoundLine key={i} round={r} i={i} exercises={exs} onDelete={async () => (await ask('Supprimer ce tour ?', 'Supprimer')) && deleteSets(r.filter((x): x is WorkoutSet => !!x).map((x) => x.id))} />
               ))}
             </div>
           )
@@ -104,7 +108,7 @@ function WorkoutDetail({ session }: { session: Session }) {
           <div className="ex-card" key={block[0]} style={{ marginTop: 12 }}>
             <div className="ex-head"><h3>{exs[0].name}</h3></div>
             {list.length === 0 && <div className="muted small">Aucune série</div>}
-            {list.map((s, i) => <SetLine key={s.id} s={s} i={i} bodyweight={exs[0].bodyweight} onDelete={() => confirm('Supprimer cette série ?') && deleteSet(s.id)} />)}
+            {list.map((s, i) => <SetLine key={s.id} s={s} i={i} bodyweight={exs[0].bodyweight} onDelete={async () => (await ask('Supprimer cette série ?', 'Supprimer')) && deleteSet(s.id)} />)}
           </div>
         )
       })}
@@ -132,7 +136,7 @@ function WorkoutDetail({ session }: { session: Session }) {
           <form onSubmit={async (e) => {
             e.preventDefault()
             if (!name.trim()) return
-            await saveTemplate({ name: name.trim(), blocks })
+            await guard(saveTemplate({ name: name.trim(), blocks }), 'enregistrer modèle')
             setSaving(false)
             setSaved(true)
           }}>

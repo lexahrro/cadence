@@ -2,6 +2,7 @@ import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import Header from '../components/Header'
 import SessionForm from '../components/SessionForm'
 import { addSession } from '../data/repo'
+import { guard } from '../lib/guard'
 
 export default function LogForm() {
   const { sport } = useParams()
@@ -15,7 +16,7 @@ export default function LogForm() {
         sport={sport}
         submitLabel="Enregistrer"
         onSubmit={async (v) => {
-          await addSession({ sport, status: 'done', ...v })
+          await guard(addSession({ sport, status: 'done', ...v }), 'enregistrer')
           nav('/', { replace: true })
         }}
       />

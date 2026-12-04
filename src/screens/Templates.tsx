@@ -4,6 +4,7 @@ import { IconChev } from '../components/Icons'
 import { useActiveWorkout, useExercises, useTemplates } from '../data/hooks'
 import { startWorkout } from '../data/repo'
 import { describeBlocks } from '../data/types'
+import { guard } from '../lib/guard'
 
 export default function Templates() {
   const nav = useNavigate()
@@ -31,7 +32,7 @@ export default function Templates() {
             className="btn sm block"
             style={{ marginTop: 12 }}
             disabled={!!active}
-            onClick={async () => { await startWorkout(t); nav('/workout') }}
+            onClick={async () => { await guard(startWorkout(t), 'démarrer'); nav('/workout') }}
           >
             {active ? 'Une séance est déjà en cours' : 'Démarrer'}
           </button>
