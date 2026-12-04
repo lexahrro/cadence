@@ -5,6 +5,19 @@ import './styles.css'
 import App from './App'
 import { requestPersistence } from './data/db'
 import { mergeDuplicateExercises } from './data/repo'
+import { registerSW } from 'virtual:pwa-register'
+
+// Mise à jour : nouvelle version appliquée dès qu'elle est prête (rechargement automatique).
+// On revérifie à chaque retour sur l'app, utile pour une PWA installée qui reste ouverte en arrière-plan.
+registerSW({
+  immediate: true,
+  onRegisteredSW(_url, reg) {
+    if (!reg) return
+    const check = () => document.visibilityState === 'visible' && navigator.onLine && reg.update().catch(() => {})
+    document.addEventListener('visibilitychange', check)
+    setInterval(check, 60 * 60 * 1000)
+  },
+})
 
 requestPersistence()
 // Nettoie les doublons d'exercices créés avant le correctif
