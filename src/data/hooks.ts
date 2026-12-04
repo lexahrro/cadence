@@ -18,6 +18,9 @@ export const useTemplates = () =>
 export const useExercises = () =>
   useLiveQuery(async () => alive(await db.exercises.orderBy('name').toArray()), [], undefined as Exercise[] | undefined)
 
+/** Exercices, supprimés compris (pour afficher l'historique) */
+export const useAllExercises = () => useLiveQuery(() => db.exercises.toArray(), [])
+
 export const useActiveWorkout = () =>
   useLiveQuery(async () => alive(await db.sessions.where('status').equals('active').toArray())[0] ?? null, [])
 
