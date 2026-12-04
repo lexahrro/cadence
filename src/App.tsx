@@ -9,12 +9,15 @@ import Stats from './screens/Stats'
 import Templates from './screens/Templates'
 import TemplateEdit from './screens/TemplateEdit'
 import Settings from './screens/Settings'
+import { ErrorBoundary, GlobalErrors } from './components/ErrorReport'
 
 // HashRouter : fonctionne sur n'importe quel hébergeur statique (GitHub Pages compris) sans réécriture d'URL.
 export default function App() {
   return (
     <HashRouter>
       <div className="app">
+        <GlobalErrors />
+        <ErrorBoundary>
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/workout" element={<Workout />} />
@@ -27,6 +30,7 @@ export default function App() {
           <Route path="/settings" element={<Settings />} />
           <Route path="*" element={<Home />} />
         </Routes>
+        </ErrorBoundary>
       </div>
       <TabBar />
     </HashRouter>
