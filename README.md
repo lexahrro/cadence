@@ -53,3 +53,28 @@ src/
   screens/     écrans
 scripts/make-icons.mjs   génère les icônes PNG (Playwright)
 ```
+
+## Créneaux tennis (Balle Jaune)
+
+L'écran **Tennis** affiche les créneaux libres du club (aujourd'hui / demain). Balle Jaune n'a pas
+d'API publique et n'accepte pas d'appels depuis un autre site : un petit relais Supabase
+(`supabase/functions/ballejaune-slots`) se connecte avec ton compte, lit le planning et renvoie
+la liste des créneaux libres. Il est en lecture seule : il n'appelle jamais les adresses de
+réservation ni d'annulation.
+
+Mise en place (une fois) :
+
+1. Créer un projet gratuit sur https://supabase.com et noter son *Project ref*.
+2. Installer la CLI Supabase, puis depuis ce dépôt :
+   ```bash
+   supabase login
+   supabase link --project-ref <ref>
+   supabase secrets set BJ_CLUB=tclafrette BJ_USERNAME='<identifiant>' BJ_PASSWORD='<mot de passe>' CADENCE_KEY=$(openssl rand -hex 24)
+   supabase secrets list            # vérifier (les valeurs restent masquées)
+   supabase functions deploy ballejaune-slots --no-verify-jwt
+   ```
+   Garder la valeur de `CADENCE_KEY` (la générer à part avec `openssl rand -hex 24` pour la copier).
+3. Dans Cadence → **Réglages → Balle Jaune** : adresse
+   `https://<ref>.supabase.co/functions/v1/ballejaune-slots` et la clé `CADENCE_KEY`.
+
+Si le site Balle Jaune change, c'est `parse.ts` qu'il faut ajuster.

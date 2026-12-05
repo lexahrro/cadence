@@ -6,6 +6,7 @@ import { deleteExercise, exerciseUsage, exportAll, importAll, renameExercise, se
 import { IconX } from '../components/Icons'
 import { todayKey } from '../lib/dates'
 import { useConfirm } from '../components/Confirm'
+import { getBjConfig, setBjConfig } from '../lib/ballejaune'
 
 export default function Settings() {
   const file = useRef<HTMLInputElement>(null)
@@ -13,6 +14,8 @@ export default function Settings() {
   const [msg, setMsg] = useState('')
   const ask = useConfirm()
   const [exMsg, setExMsg] = useState('')
+  const [bj, setBj] = useState(getBjConfig)
+  const [bjSaved, setBjSaved] = useState(false)
 
   const doExport = async () => {
     const data = await exportAll()
@@ -48,6 +51,20 @@ export default function Settings() {
         </div>
         <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && doImport(e.target.files[0])} />
         {msg && <p className="small" style={{ marginBottom: 0 }}>{msg}</p>}
+      </div>
+
+      <h2 className="section">Balle Jaune</h2>
+      <div className="card">
+        <label className="field">
+          <span>Adresse du relais</span>
+          <input className="input" inputMode="url" placeholder="https://….supabase.co/functions/v1/ballejaune-slots" value={bj.url} onChange={(e) => { setBj({ ...bj, url: e.target.value }); setBjSaved(false) }} />
+        </label>
+        <label className="field">
+          <span>Clé Cadence</span>
+          <input className="input" type="password" autoComplete="off" value={bj.key} onChange={(e) => { setBj({ ...bj, key: e.target.value }); setBjSaved(false) }} />
+        </label>
+        <button className="btn block" style={{ marginTop: 14 }} onClick={() => { setBjConfig(bj); setBjSaved(true) }}>{bjSaved ? 'Enregistré' : 'Enregistrer'}</button>
+        <p className="muted small" style={{ marginBottom: 0 }}>Gardés sur cet appareil uniquement, jamais exportés. Tes identifiants Balle Jaune restent dans le relais.</p>
       </div>
 
       <h2 className="section">Exercices</h2>
