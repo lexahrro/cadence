@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import MoveButtons, { type Reorder } from './MoveButtons'
 import { addRound, deleteSets, lastSetOf, setBodyweight } from '../data/repo'
 import { blockLabel, type BlockTimer, type Exercise, type WorkoutSet } from '../data/types'
 import BlockClock from './BlockClock'
@@ -36,7 +37,7 @@ export function RoundLine({ round, i, exercises, onDelete }: { round: (WorkoutSe
   )
 }
 
-export default function SupersetBlock({ sessionId, exercises, sets, open, onOpen, onLogged, onRemove, timer }: {
+export default function SupersetBlock({ sessionId, exercises, sets, open, onOpen, onLogged, onRemove, timer, reorder }: {
   sessionId: string
   exercises: Exercise[]
   sets: WorkoutSet[]
@@ -45,6 +46,7 @@ export default function SupersetBlock({ sessionId, exercises, sets, open, onOpen
   onLogged: (restSec: number) => void
   onRemove: () => void
   timer?: BlockTimer
+  reorder?: Reorder
 }) {
   const [entries, setEntries] = useState<Entry[] | null>(null)
   const [restSec, setRestSec] = useState(90)
@@ -82,14 +84,17 @@ export default function SupersetBlock({ sessionId, exercises, sets, open, onOpen
           <div className="small" style={{ color: 'var(--accent)', fontWeight: 600 }}>{blockLabel(exercises.length)}</div>
           <h3 className="ellipsis">{exercises.map((e) => e.name).join(' + ')}</h3>
         </div>
-        {rounds.length === 0 ? (
-          <button className="btn sm ghost" onClick={onRemove}>Retirer</button>
-        ) : (
-          <div style={{ textAlign: 'right', flex: 'none' }}>
-            <BlockClock timer={timer} />
-            <span className="muted small num">{rounds.length} tour{rounds.length > 1 ? 's' : ''}</span>
-          </div>
-        )}
+        <div className="ex-side">
+          {reorder && <MoveButtons {...reorder} />}
+          {rounds.length === 0 ? (
+            <button className="btn sm ghost" onClick={onRemove}>Retirer</button>
+          ) : (
+            <div style={{ textAlign: 'right', flex: 'none' }}>
+              <BlockClock timer={timer} />
+              <span className="muted small num">{rounds.length} tour{rounds.length > 1 ? 's' : ''}</span>
+            </div>
+          )}
+        </div>
       </div>
 
       {rounds.map((r, i) => (
