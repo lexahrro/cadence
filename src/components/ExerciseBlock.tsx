@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import MoveButtons, { type Reorder } from './MoveButtons'
 import { addSet, deleteSet, lastSetOf, setBodyweight, updateSet } from '../data/repo'
 import type { BlockTimer, Exercise, WorkoutSet } from '../data/types'
 import BlockClock from './BlockClock'
@@ -27,7 +28,7 @@ export function SetLine({ s, i, bodyweight, onTap, onDelete, editing }: { s: Wor
 }
 
 export default function ExerciseBlock({
-  sessionId, exercise, sets, open, onOpen, onLogged, onRemove, timer,
+  sessionId, exercise, sets, open, onOpen, onLogged, onRemove, timer, reorder,
 }: {
   sessionId: string
   exercise: Exercise
@@ -37,6 +38,7 @@ export default function ExerciseBlock({
   onLogged: (restSec: number) => void
   onRemove: () => void
   timer?: BlockTimer
+  reorder?: Reorder
 }) {
   const [entry, setEntry] = useState<Entry | null>(null)
   const [editId, setEditId] = useState<string | null>(null)
@@ -68,14 +70,17 @@ export default function ExerciseBlock({
     <div className="ex-card">
       <div className="ex-head">
         <h3 onClick={onOpen} style={{ cursor: 'pointer' }}>{exercise.name}</h3>
-        {sets.length === 0 ? (
-          <button className="btn sm ghost" onClick={onRemove}>Retirer</button>
-        ) : (
-          <div style={{ textAlign: 'right', flex: 'none' }}>
-            <BlockClock timer={timer} />
-            <span className="muted small num">{sets.length} série{sets.length > 1 ? 's' : ''}</span>
-          </div>
-        )}
+        <div className="ex-side">
+          {reorder && <MoveButtons {...reorder} />}
+          {sets.length === 0 ? (
+            <button className="btn sm ghost" onClick={onRemove}>Retirer</button>
+          ) : (
+            <div style={{ textAlign: 'right', flex: 'none' }}>
+              <BlockClock timer={timer} />
+              <span className="muted small num">{sets.length} série{sets.length > 1 ? 's' : ''}</span>
+            </div>
+          )}
+        </div>
       </div>
 
       {sets.map((s, i) => (

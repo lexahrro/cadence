@@ -65,6 +65,11 @@ export default function Workout() {
     guard(blockOpened(session.id, keyOf(block)), 'chrono')
     setOpenId(keyOf(block))
   }
+  const move = (i: number, d: number) => {
+    const n = [...session.blocks]
+    ;[n[i], n[i + d]] = [n[i + d], n[i]]
+    guard(updateSession(session.id, { blocks: n }), 'réordonner')
+  }
   const logged = (sec: number) => setRest({ end: Date.now() + sec * 1000, total: sec })
 
   const finish = async () => {
@@ -89,7 +94,7 @@ export default function Workout() {
 
       {session.blocks.length === 0 && <div className="empty">Ajoutez un exercice ou un bi-set pour commencer.</div>}
 
-      {session.blocks.map((block) => {
+      {session.blocks.map((block, i) => {
         const key = keyOf(block)
         const exs = block.map((id) => byId.get(id)).filter((e): e is Exercise => !!e)
         if (!exs.length) return null
@@ -101,6 +106,11 @@ export default function Workout() {
           onOpen: () => { if (openId !== key) guard(blockOpened(session.id, key), 'chrono'); setOpenId(key) },
           onLogged: (sec: number) => { logged(sec); guard(blockSetLogged(session.id, key), 'chrono') },
           onRemove: () => updateSession(session.id, { blocks: session.blocks.filter((b) => keyOf(b) !== key) }),
+          // Réordonner ne touche pas aux chronos (indexés par clé de bloc, pas par position)
+          reorder: session.blocks.length > 1 ? {
+            up: i > 0 ? () => move(i, -1) : undefined,
+            down: i < session.blocks.length - 1 ? () => move(i, 1) : undefined,
+          } : undefined,
         }
         return exs.length === 1 ? (
           <ExerciseBlock key={key} exercise={exs[0]} sets={sets.filter((s) => s.exerciseId === exs[0].id)} {...common} />

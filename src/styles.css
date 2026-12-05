@@ -186,3 +186,7 @@ textarea.input { min-height: 96px; resize: vertical; }
 @media (min-width: 900px) {
   .app { padding-top: 40px; }
 }
+.ex-side { display: flex; align-items: center; gap: 6px; flex: none; }
+.move-btns { display: flex; flex: none; }
+.move-btns .icon-btn { width: 34px; height: 34px; background: transparent; font-size: 16px; }
+.move-btns .icon-btn:disabled { opacity: .3; }
