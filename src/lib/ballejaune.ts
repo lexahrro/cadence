@@ -200,3 +200,46 @@ export async function importWellpass(force = false): Promise<number> {
   localStorage.setItem(WP_IMPORT_AT_KEY, String(Date.now()))
   return added
 }
+
+// ---------- Import des séances de tennis hors Balle Jaune actuel ----------
+
+export interface TennisExtra { date: string; time: string; durationMin: number; note: string }
+const TX_IMPORT_AT_KEY = 'cadence.tennisExtra.importAt'
+
+/**
+ * Ajoute à Cadence les séances de tennis listées dans le secret TENNIS_CSV du relais
+ * (ex. autre club, d'après les mails). Ignore une séance déjà importée (même supprimée depuis)
+ * ou un jour où une séance de tennis a été saisie à la main. Au plus une fois par jour.
+ */
+export async function importTennisExtra(force = false): Promise<number> {
+  const { url, key } = getBjConfig()
+  if (!url || !key) return 0
+  const last = Number(localStorage.getItem(TX_IMPORT_AT_KEY) ?? 0)
+  if (!force && Date.now() - last < 24 * 3600000) return 0
+  const { addSession, tennisSessionsAll } = await import('../data/repo')
+  const data = await relay({ action: 'tennis-extra' }, {}, 20000)
+  const list: TennisExtra[] = data.sessions ?? []
+  const existing = await tennisSessionsAll()
+  const imported = new Set(existing.map((s) => s.externalId).filter(Boolean))
+  const manualDays = new Set(existing.filter((s) => !s.externalId && s.deletedAt === null).map((s) => s.date))
+  let added = 0
+  for (const t of list.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))) {
+    const ext = `tennis:${t.date}T${t.time}`
+    if (imported.has(ext) || manualDays.has(t.date)) continue
+    const [y, m, d] = t.date.split('-').map(Number)
+    const [hh, mm] = t.time.split(':').map(Number)
+    await addSession({
+      sport: 'tennis',
+      status: 'done',
+      date: t.date,
+      startedAt: new Date(y, m - 1, d, hh, mm).getTime(),
+      durationMin: t.durationMin,
+      note: t.note,
+      externalId: ext,
+    })
+    imported.add(ext)
+    added++
+  }
+  localStorage.setItem(TX_IMPORT_AT_KEY, String(Date.now()))
+  return added
+}

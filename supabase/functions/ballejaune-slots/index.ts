@@ -374,6 +374,15 @@ function wellpass() {
   return { status: 200, body: { sessions } }
 }
 
+// Séances de tennis hors Balle Jaune actuel (ex. autre club, août 2026) : secret TENNIS_CSV,
+// une entrée par ligne ou séparée par « ; » : « AAAA-MM-JJ,HH:MM,durée en min,Note ».
+function tennisExtra() {
+  const raw = Deno.env.get('TENNIS_CSV') ?? ''
+  const re = /(\d{4}-\d{2}-\d{2})[\s,T]+(\d{1,2}:\d{2})[\s,]+(\d{1,3})[\s,]+"?([^;\n\r"]*)"?/g
+  const sessions = [...raw.matchAll(re)].map((m) => ({ date: m[1], time: m[2].padStart(5, '0'), durationMin: Number(m[3]), note: m[4].trim() }))
+  return { status: 200, body: { sessions } }
+}
+
 async function cancel(body: Record<string, unknown>) {
   const id = String(int(body.id, 1, 1e12))
   // Sécurité : n'annule qu'une réservation à venir de ma liste.
@@ -419,6 +428,7 @@ Deno.serve(async (req) => {
     else if (action === 'mine') r = await myBookings()
     else if (action === 'history') r = await history()
     else if (action === 'wellpass') r = wellpass()
+    else if (action === 'tennis-extra') r = tennisExtra()
     else if (action === 'cancel' && req.method === 'POST') r = await cancel(await req.json().catch(() => ({})))
     else return json({ error: 'Action inconnue' }, 400)
     return json(r.body, r.status)
