@@ -61,7 +61,9 @@ d'API publique et n'accepte pas d'appels depuis un autre site : un petit relais 
 (`supabase/functions/ballejaune-slots`) se connecte avec ton compte, lit le planning et renvoie
 la liste des créneaux libres. Toucher un terrain ouvre une feuille de réservation : choix du
 partenaire (récents en tête, recherche parmi les membres), puis réservation via le relais.
-Le relais n'appelle jamais l'annulation ni les favoris, et ne relance jamais une réservation.
+En haut de l'écran, **Mes réservations** liste les réservations à venir, avec un bouton Annuler
+(confirmation dans Cadence ; le relais vérifie que la réservation est bien à toi et à venir).
+Le relais ne touche jamais aux favoris et ne relance jamais une réservation.
 
 Mise en place (une fois) :
 

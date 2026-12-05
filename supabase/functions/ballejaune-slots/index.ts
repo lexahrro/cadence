@@ -4,9 +4,10 @@
 //   (l'accès est protégé par l'en-tête x-cadence-key, pas par le JWT Supabase).
 //
 // Appels autorisés : page club, connexion, /reservation/day, /reservation/switch (ouvre le formulaire),
-// /reservation/switch/get-members (liste) et /reservation/process avec action_type=create (réserve).
-// Ne JAMAIS appeler /booking/* (un simple GET /booking/cancel/... annule une résa)
-// ni /reservation/switch/users-favorites (un GET bascule un favori).
+// /reservation/switch/get-members (liste), /reservation/process avec action_type=create (réserve),
+// /account/bookings-logs/index (mes réservations) et /booking/cancel (annule, uniquement via action=cancel,
+// pour une réservation à venir de la liste, après confirmation dans Cadence).
+// Ne JAMAIS appeler /reservation/switch/users-favorites (un GET bascule un favori).
 // Une réservation n'est jamais relancée automatiquement (risque de doublon).
 
 import { DOMParser } from 'npm:linkedom@0.18.15'
@@ -78,6 +79,19 @@ function parseMembers(doc: Document): { id: string; name: string }[] {
     const id = tr.getAttribute('data-rowid') ?? ''
     const name = tr.querySelector('.reservation-users-list-fullname')?.textContent?.replace(/\s+/g, ' ').trim()
     if (/^\d+$/.test(id) && name) out.push({ id, name })
+  }
+  return out
+}
+
+/** Réservations à venir de /account/bookings-logs/index (lignes dont le statut n'est ni « Annulée » ni « Terminée »). */
+function parseMyBookings(doc: Document): { id: string; court: string; when: string; players: string }[] {
+  const out: { id: string; court: string; when: string; players: string }[] = []
+  for (const tr of Array.from(doc.querySelectorAll('tr[data-rowid]'))) {
+    const id = tr.getAttribute('data-rowid') ?? ''
+    const td = Array.from(tr.children).map((c) => c.textContent?.replace(/\s+/g, ' ').trim() ?? '')
+    const status = tr.children[3]?.querySelector('.badge')?.textContent?.replace(/\s+/g, ' ').trim() ?? td[3] ?? ''
+    if (!/^\d+$/.test(id) || td.length < 4 || /annul|termin/i.test(status)) continue
+    out.push({ id, players: td[0], court: td[1], when: td[2] })
   }
   return out
 }
@@ -296,6 +310,43 @@ async function book(body: Record<string, unknown>) {
   return { status: 200, body: { ok: j.success === true, message: formErrors ? `${message} (${formErrors})` : message } }
 }
 
+async function myBookings() {
+  const list = await withSession(async () => {
+    const res = await bj('/account/bookings-logs/index?page=1&ajaxtable=true', {}, true)
+    if (!res.ok || !(res.headers.get('content-type') ?? '').includes('json')) return null
+    const j = await res.json()
+    return parseMyBookings(parse(`<table><tbody>${j.items ?? ''}</tbody></table>`))
+  })
+  if (!list) return { status: 502, body: { error: 'Réservations indisponibles' } }
+  return { status: 200, body: { bookings: list } }
+}
+
+async function cancel(body: Record<string, unknown>) {
+  const id = String(int(body.id, 1, 1e12))
+  // Sécurité : n'annule qu'une réservation à venir de ma liste.
+  const mine = await myBookings()
+  const bookings = (mine.body as { bookings?: { id: string }[] }).bookings
+  if (!bookings) return mine
+  if (!bookings.some((b) => b.id === id)) return { status: 404, body: { ok: false, message: 'Réservation introuvable ou déjà passée/annulée.' } }
+  // 1. Demande d'annulation : Balle Jaune répond par une demande de confirmation (rien n'est annulé ici).
+  const ask = await bj(`/booking/cancel/rowid/${id}?context=user`, {}, true)
+  const a = await ask.json().catch(() => null)
+  const confirm = a?.alert
+  if (!a?.success || !confirm?._confirm || confirm._confirm_url !== '/booking/cancel' || String(confirm._confirm_params?.rowid) !== id) {
+    return { status: 200, body: { ok: false, message: (a?.alert && alertText(a.alert)) || 'Annulation refusée par Balle Jaune.' } }
+  }
+  // 2. Confirmation (une seule fois).
+  const params = new URLSearchParams(Object.entries(confirm._confirm_params as Record<string, unknown>).map(([k, v]) => [k, String(v)]))
+  const res = await bj('/booking/cancel', {
+    method: 'POST',
+    body: params,
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+  }, true)
+  const j = await res.json().catch(() => null)
+  if (!j) return { status: 502, body: { ok: false, message: `Réponse inattendue (HTTP ${res.status}). Vérifie sur Balle Jaune.` } }
+  return { status: 200, body: { ok: j.success === true, message: (j.alert && alertText(j.alert)) || (j.success ? 'Réservation annulée' : 'Annulation refusée') } }
+}
+
 Deno.serve(async (req) => {
   const headers = cors(req.headers.get('origin'))
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers })
@@ -312,6 +363,8 @@ Deno.serve(async (req) => {
     if (action === 'slots') r = await slots(q)
     else if (action === 'members') r = await members(q)
     else if (action === 'book' && req.method === 'POST') r = await book(await req.json().catch(() => ({})))
+    else if (action === 'mine') r = await myBookings()
+    else if (action === 'cancel' && req.method === 'POST') r = await cancel(await req.json().catch(() => ({})))
     else return json({ error: 'Action inconnue' }, 400)
     return json(r.body, r.status)
   } catch (e) {
