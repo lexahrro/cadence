@@ -116,3 +116,45 @@ export async function cancelBj(b: BjBooking): Promise<{ ok: boolean; message: st
   )
   return { ok: !!data.ok, message: data.message ?? data.error ?? 'Réponse inattendue' }
 }
+
+// ---------- Import des séances jouées ----------
+
+export interface BjPlayed { id: string; date: string; start: string; end: string; durationMin: number; court: string; partners: string[] }
+const IMPORT_AT_KEY = 'cadence.ballejaune.importAt'
+
+/**
+ * Ajoute à Cadence les séances Balle Jaune terminées qui n'y sont pas encore.
+ * Ignore une séance déjà importée (même supprimée depuis) ou un jour où une séance de tennis
+ * a été saisie à la main. Au plus une fois toutes les 30 min, sauf force.
+ */
+export async function importBjHistory(force = false): Promise<number> {
+  const last = Number(localStorage.getItem(IMPORT_AT_KEY) ?? 0)
+  if (!force && Date.now() - last < 30 * 60000) return 0
+  const { addSession, tennisSessionsAll } = await import('../data/repo')
+  const data = await relay({ action: 'history' }, {}, 30000)
+  const played: BjPlayed[] = data.sessions ?? []
+  const existing = await tennisSessionsAll()
+  const imported = new Set(existing.map((s) => s.externalId).filter(Boolean))
+  const manualDays = new Set(existing.filter((s) => !s.externalId && s.deletedAt === null).map((s) => s.date))
+  let added = 0
+  for (const p of played.sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))) {
+    const ext = `ballejaune:${p.id}`
+    if (imported.has(ext) || manualDays.has(p.date)) continue
+    const [y, m, d] = p.date.split('-').map(Number)
+    const [hh, mm] = p.start.split(':').map(Number)
+    const who = p.partners.length ? ` · avec ${p.partners.join(', ')}` : ''
+    await addSession({
+      sport: 'tennis',
+      status: 'done',
+      date: p.date,
+      startedAt: new Date(y, m - 1, d, hh, mm).getTime(),
+      durationMin: p.durationMin,
+      note: `${p.court} · ${p.start}–${p.end}${who}`,
+      externalId: ext,
+    })
+    imported.add(ext)
+    added++
+  }
+  localStorage.setItem(IMPORT_AT_KEY, String(Date.now()))
+  return added
+}

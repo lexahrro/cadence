@@ -36,6 +36,11 @@ export interface Session extends SyncFields {
    * plus anciennes, ignoré sans risque par une ancienne version de l'app.
    */
   blockTimers?: Record<string, BlockTimer>
+  /**
+   * Origine externe (ex. « ballejaune:159464649 ») pour ne jamais importer deux fois la même séance,
+   * même supprimée ensuite. Optionnel, ignoré par une ancienne version de l'app.
+   */
+  externalId?: string
 }
 
 /** ms : temps cumulé arrêté ; since : début de la période en cours (null = arrêté) */

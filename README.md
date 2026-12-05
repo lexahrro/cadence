@@ -63,6 +63,9 @@ la liste des créneaux libres. Toucher un terrain ouvre une feuille de réservat
 partenaire (récents en tête, recherche parmi les membres), puis réservation via le relais.
 En haut de l'écran, **Mes réservations** liste les réservations à venir, avec un bouton Annuler
 (confirmation dans Cadence ; le relais vérifie que la réservation est bien à toi et à venir).
+Les séances terminées sur Balle Jaune (12 derniers mois) sont importées automatiquement comme
+séances de tennis à l'ouverture de l'écran (au plus toutes les 30 min), sans doublon
+(`externalId`), et sans écraser un jour où une séance de tennis a été saisie à la main.
 Le relais ne touche jamais aux favoris et ne relance jamais une réservation.
 
 Mise en place (une fois) :
