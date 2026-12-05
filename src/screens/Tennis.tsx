@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Header from '../components/Header'
-import { bjPlanningUrl, fetchBjDay, getBjConfig, getBjGroup, setBjGroup, type BjDay, type BjSlot } from '../lib/ballejaune'
+import BookSheet from '../components/BookSheet'
+import { fetchBjDay, getBjConfig, getBjGroup, setBjGroup, type BjDay, type BjSlot } from '../lib/ballejaune'
 import { addDays, dayKey, formatLong } from '../lib/dates'
 
 /** Créneaux libres du club (Balle Jaune), regroupés par heure. */
@@ -13,6 +14,7 @@ export default function Tennis() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [reload, setReload] = useState(0)
+  const [booking, setBooking] = useState<BjSlot | null>(null)
 
   useEffect(() => {
     if (!configured) return
@@ -77,14 +79,24 @@ export default function Tennis() {
               </div>
               <div className="opts">
                 {slots.map((s) => (
-                  <a key={s.courtId} className="chip" href={bjPlanningUrl(offset, group)} target="_blank" rel="noreferrer">{s.court}</a>
+                  <button key={s.courtId} className="chip" onClick={() => setBooking(s)}>{s.court}</button>
                 ))}
               </div>
             </div>
           ))}
 
-          {data && <p className="muted small">Toucher un terrain ouvre Balle Jaune pour réserver.</p>}
+          {data && <p className="muted small">Toucher un terrain pour le réserver.</p>}
         </>
+      )}
+
+      {booking && (
+        <BookSheet
+          slot={booking}
+          offset={offset}
+          group={group}
+          onClose={() => setBooking(null)}
+          onBooked={() => setReload((n) => n + 1)}
+        />
       )}
 
       <Link to="/log/tennis" className="btn block" style={{ marginTop: 20 }}>Enregistrer une séance de tennis</Link>
