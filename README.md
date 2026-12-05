@@ -77,4 +77,8 @@ Mise en place (une fois) :
 3. Dans Cadence → **Réglages → Balle Jaune** : adresse
    `https://<ref>.supabase.co/functions/v1/ballejaune-slots` et la clé `CADENCE_KEY`.
 
-Si le site Balle Jaune change, c'est `parse.ts` qu'il faut ajuster.
+Sans CLI : tableau de bord Supabase → **Edge Functions → Deploy a new function → Via Editor**,
+nom `ballejaune-slots`, coller `index.ts`, puis désactiver **Verify JWT** dans les détails de la fonction
+et ajouter les 4 secrets dans **Edge Functions → Secrets**.
+
+Si le site Balle Jaune change, c'est la partie « Lecture du HTML » de `index.ts` qu'il faut ajuster.
