@@ -53,7 +53,7 @@ export default function Home() {
 
       <div className="quick">
         <Link to="/log/run" className="btn"><span className="dot run" />Course</Link>
-        <Link to="/log/tennis" className="btn"><span className="dot tennis" />Tennis</Link>
+        <Link to="/tennis" className="btn"><span className="dot tennis" />Tennis</Link>
       </div>
 
       <h2 className="section">Cette semaine</h2>

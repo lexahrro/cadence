@@ -53,3 +53,32 @@ src/
   screens/     écrans
 scripts/make-icons.mjs   génère les icônes PNG (Playwright)
 ```
+
+## Créneaux tennis (Balle Jaune)
+
+L'écran **Tennis** affiche les créneaux libres du club (aujourd'hui / demain). Balle Jaune n'a pas
+d'API publique et n'accepte pas d'appels depuis un autre site : un petit relais Supabase
+(`supabase/functions/ballejaune-slots`) se connecte avec ton compte, lit le planning et renvoie
+la liste des créneaux libres. Il est en lecture seule : il n'appelle jamais les adresses de
+réservation ni d'annulation.
+
+Mise en place (une fois) :
+
+1. Créer un projet gratuit sur https://supabase.com et noter son *Project ref*.
+2. Installer la CLI Supabase, puis depuis ce dépôt :
+   ```bash
+   supabase login
+   supabase link --project-ref <ref>
+   KEY=$(openssl rand -hex 24); echo "$KEY"   # clé à recopier dans Cadence
+   supabase secrets set BJ_CLUB=tclafrette BJ_USERNAME='<identifiant>' BJ_PASSWORD='<mot de passe>' CADENCE_KEY="$KEY"
+   supabase secrets list            # vérifier (les valeurs restent masquées)
+   supabase functions deploy ballejaune-slots --no-verify-jwt
+   ```
+3. Dans Cadence → **Réglages → Balle Jaune** : adresse
+   `https://<ref>.supabase.co/functions/v1/ballejaune-slots` et la clé `CADENCE_KEY`.
+
+Sans CLI : tableau de bord Supabase → **Edge Functions → Deploy a new function → Via Editor**,
+nom `ballejaune-slots`, coller `index.ts`, puis désactiver **Verify JWT** dans les détails de la fonction
+et ajouter les 4 secrets dans **Edge Functions → Secrets**.
+
+Si le site Balle Jaune change, c'est la partie « Lecture du HTML » de `index.ts` qu'il faut ajuster.
