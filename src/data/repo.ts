@@ -25,6 +25,8 @@ const alive = <T extends SyncFields>(r: T | undefined): r is T => !!r && r.delet
 
 /** Séances de tennis existantes (supprimées comprises), pour l'import sans doublon. */
 export const tennisSessionsAll = () => db.sessions.where('sport').equals('tennis').toArray()
+/** Séances de muscu existantes (supprimées comprises), pour l'import Wellpass sans doublon. */
+export const workoutSessionsAll = () => db.sessions.where('sport').equals('workout').toArray()
 
 export async function addSession(data: Partial<New<Session>> & { sport: Sport }) {
   const s = stamp<Session>({
