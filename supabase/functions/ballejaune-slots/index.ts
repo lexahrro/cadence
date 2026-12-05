@@ -5,7 +5,7 @@
 //
 // Appels autorisés : page club, connexion, /reservation/day, /reservation/switch (ouvre le formulaire),
 // /reservation/switch/get-members (liste), /reservation/process avec action_type=create (réserve),
-// /account/bookings-logs/index (mes réservations) et /booking/cancel (annule, uniquement via action=cancel,
+// /account/bookings-logs/index (mes réservations, historique) et /booking/cancel (annule, uniquement via action=cancel,
 // pour une réservation à venir de la liste, après confirmation dans Cadence).
 // Ne JAMAIS appeler /reservation/switch/users-favorites (un GET bascule un favori).
 // Une réservation n'est jamais relancée automatiquement (risque de doublon).
@@ -94,6 +94,36 @@ function parseMyBookings(doc: Document): { id: string; court: string; when: stri
     out.push({ id, players: td[0], court: td[1], when: td[2] })
   }
   return out
+}
+
+const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre']
+
+/** Séances terminées de /account/bookings-logs/index, avec date ISO et partenaires (sans le titulaire du compte). */
+function parseHistory(doc: Document, myName = ''): { id: string; date: string; start: string; end: string; durationMin: number; court: string; partners: string[] }[] {
+  const rows: { id: string; date: string; start: string; end: string; durationMin: number; court: string; players: string[] }[] = []
+  for (const tr of Array.from(doc.querySelectorAll('tr[data-rowid]'))) {
+    const id = tr.getAttribute('data-rowid') ?? ''
+    const cells = Array.from(tr.children)
+    const status = cells[3]?.querySelector('.badge')?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
+    if (!/^\d+$/.test(id) || !/termin/i.test(status)) continue
+    const when = cells[2]?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
+    const m = when.match(/(\d{1,2}) (\S+) (\d{4}) (\d{2}):(\d{2}) - (\d{2}):(\d{2})/)
+    const month = m ? MONTHS.indexOf(m[2].toLowerCase()) + 1 : 0
+    if (!m || !month) continue
+    const pad = (n: number | string) => String(n).padStart(2, '0')
+    const durationMin = (Number(m[6]) * 60 + Number(m[7])) - (Number(m[4]) * 60 + Number(m[5]))
+    const players = Array.from(cells[0]?.querySelectorAll('.media-body') ?? []).map((e) => e.textContent?.replace(/\s+/g, ' ').trim() ?? '').filter(Boolean)
+    rows.push({ id, date: `${m[3]}-${pad(month)}-${pad(m[1])}`, start: `${m[4]}:${m[5]}`, end: `${m[6]}:${m[7]}`, durationMin: durationMin > 0 ? durationMin : 60, court: cells[1]?.textContent?.replace(/\s+/g, ' ').trim() ?? '', players })
+  }
+  // Titulaire du compte : « Alexandre Herrero » dans l'en-tête, « HERRERO Alexandre » dans la liste → mêmes mots.
+  const key = (n: string) => n.toLowerCase().split(/[\s-]+/).filter(Boolean).sort().join(' ')
+  const me = myName ? key(myName) : ''
+  return rows.map(({ players, ...r }) => ({ ...r, partners: players.filter((n) => key(n) !== me) }))
+}
+
+/** Nom du titulaire du compte, affiché dans l'en-tête des pages connectées. */
+function parseMyName(doc: Document): string {
+  return doc.querySelector('span.hidden-phone.hidden-tablet.text-ellipsis.inline-block')?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
 }
 
 /** Champs du formulaire de réservation tels qu'un navigateur les enverrait (cases non cochées exclues). */
@@ -321,6 +351,20 @@ async function myBookings() {
   return { status: 200, body: { bookings: list } }
 }
 
+async function history() {
+  const list = await withSession(async () => {
+    // datetype=last12month : période par défaut de Balle Jaune (le filtre est mémorisé côté serveur).
+    const res = await bj('/account/bookings-logs/index?page=1&ajaxtable=true&datetype=last12month', {}, true)
+    if (!res.ok || !(res.headers.get('content-type') ?? '').includes('json')) return null
+    const j = await res.json()
+    const page = await bj('/reservation/')
+    const myName = page.ok ? parseMyName(parse(await page.text())) : ''
+    return parseHistory(parse(`<table><tbody>${j.items ?? ''}</tbody></table>`), myName)
+  })
+  if (!list) return { status: 502, body: { error: 'Historique indisponible' } }
+  return { status: 200, body: { sessions: list } }
+}
+
 async function cancel(body: Record<string, unknown>) {
   const id = String(int(body.id, 1, 1e12))
   // Sécurité : n'annule qu'une réservation à venir de ma liste.
@@ -364,6 +408,7 @@ Deno.serve(async (req) => {
     else if (action === 'members') r = await members(q)
     else if (action === 'book' && req.method === 'POST') r = await book(await req.json().catch(() => ({})))
     else if (action === 'mine') r = await myBookings()
+    else if (action === 'history') r = await history()
     else if (action === 'cancel' && req.method === 'POST') r = await cancel(await req.json().catch(() => ({})))
     else return json({ error: 'Action inconnue' }, 400)
     return json(r.body, r.status)

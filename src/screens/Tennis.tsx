@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import Header from '../components/Header'
 import BookSheet from '../components/BookSheet'
 import { useConfirm } from '../components/Confirm'
-import { cancelBj, fetchMyBookings, fetchBjDay, getBjConfig, getBjGroup, setBjGroup, type BjBooking, type BjDay, type BjSlot } from '../lib/ballejaune'
+import { cancelBj, importBjHistory, fetchMyBookings, fetchBjDay, getBjConfig, getBjGroup, setBjGroup, type BjBooking, type BjDay, type BjSlot } from '../lib/ballejaune'
 import { addDays, dayKey, formatLong } from '../lib/dates'
 
 /** Créneaux libres du club (Balle Jaune), regroupés par heure. */
@@ -20,6 +20,15 @@ export default function Tennis() {
   const [mineMsg, setMineMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [cancelling, setCancelling] = useState('')
   const ask = useConfirm()
+  const [importMsg, setImportMsg] = useState('')
+
+  // Import automatique des séances jouées sur Balle Jaune (silencieux en cas d'erreur).
+  useEffect(() => {
+    if (!configured) return
+    importBjHistory()
+      .then((n) => n > 0 && setImportMsg(`${n} séance${n > 1 ? 's' : ''} de tennis importée${n > 1 ? 's' : ''} depuis Balle Jaune.`))
+      .catch(() => {})
+  }, [configured])
 
   useEffect(() => {
     if (!configured) return
@@ -80,6 +89,7 @@ export default function Tennis() {
         </div>
       ) : (
         <>
+          {importMsg && <div className="card small" style={{ color: 'var(--tennis)', marginBottom: 10 }}>{importMsg}</div>}
           {mine && mine.length > 0 && (
             <>
               <h2 className="section" style={{ marginTop: 0 }}>Mes réservations</h2>
