@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Header from '../components/Header'
 import BookSheet from '../components/BookSheet'
-import { fetchBjDay, getBjConfig, getBjGroup, setBjGroup, type BjDay, type BjSlot } from '../lib/ballejaune'
+import { useConfirm } from '../components/Confirm'
+import { cancelBj, fetchMyBookings, fetchBjDay, getBjConfig, getBjGroup, setBjGroup, type BjBooking, type BjDay, type BjSlot } from '../lib/ballejaune'
 import { addDays, dayKey, formatLong } from '../lib/dates'
 
 /** Créneaux libres du club (Balle Jaune), regroupés par heure. */
@@ -15,6 +16,35 @@ export default function Tennis() {
   const [loading, setLoading] = useState(false)
   const [reload, setReload] = useState(0)
   const [booking, setBooking] = useState<BjSlot | null>(null)
+  const [mine, setMine] = useState<BjBooking[] | null>(null)
+  const [mineMsg, setMineMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [cancelling, setCancelling] = useState('')
+  const ask = useConfirm()
+
+  useEffect(() => {
+    if (!configured) return
+    let alive = true
+    fetchMyBookings()
+      .then((b) => alive && setMine(b))
+      .catch((e: Error) => alive && setMineMsg({ ok: false, text: e.message }))
+    return () => { alive = false }
+  }, [configured, reload])
+
+  const cancel = async (b: BjBooking) => {
+    if (cancelling) return
+    if (!(await ask(`Annuler ${b.court}, ${b.when} ?`, 'Oui, annuler', 'Garder'))) return
+    setCancelling(b.id)
+    setMineMsg(null)
+    try {
+      const r = await cancelBj(b)
+      setMineMsg({ ok: r.ok, text: r.message })
+      if (r.ok) setReload((n) => n + 1)
+    } catch (e) {
+      setMineMsg({ ok: false, text: `${(e as Error).message} Vérifie sur Balle Jaune.` })
+    } finally {
+      setCancelling('')
+    }
+  }
 
   useEffect(() => {
     if (!configured) return
@@ -50,6 +80,26 @@ export default function Tennis() {
         </div>
       ) : (
         <>
+          {mine && mine.length > 0 && (
+            <>
+              <h2 className="section" style={{ marginTop: 0 }}>Mes réservations</h2>
+              {mine.map((b) => (
+                <div className="card row between" key={b.id}>
+                  <div className="grow">
+                    <strong>{b.court}</strong>
+                    <div className="muted small">{b.when}</div>
+                    <div className="muted small ellipsis">{b.players}</div>
+                  </div>
+                  <button className="btn sm danger" disabled={!!cancelling} onClick={() => cancel(b)}>
+                    {cancelling === b.id ? 'Annulation…' : 'Annuler'}
+                  </button>
+                </div>
+              ))}
+            </>
+          )}
+          {mineMsg && <div className="card small" style={{ color: mineMsg.ok ? 'var(--tennis)' : 'var(--danger)', margin: '10px 0' }}>{mineMsg.text}</div>}
+          {mine && mine.length > 0 && <h2 className="section">Créneaux libres</h2>}
+
           <div className="row between" style={{ marginBottom: 10 }}>
             <div className="seg">
               <button className={offset === 0 ? 'on' : ''} onClick={() => setOffset(0)}>Aujourd'hui</button>

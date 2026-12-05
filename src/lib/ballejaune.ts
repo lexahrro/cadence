@@ -97,3 +97,22 @@ export async function bookBj(s: BjSlot, offset: number, partner: BjMember): Prom
   if (data.ok) pushRecentPartner(partner)
   return { ok: !!data.ok, message: data.message ?? data.error ?? 'Réponse inattendue' }
 }
+
+// ---------- Mes réservations ----------
+
+export interface BjBooking { id: string; court: string; when: string; players: string }
+
+export async function fetchMyBookings(): Promise<BjBooking[]> {
+  const data = await relay({ action: 'mine' })
+  return data.bookings ?? []
+}
+
+/** Annule une réservation à venir (le relais vérifie qu'elle est bien dans « Mes réservations »). */
+export async function cancelBj(b: BjBooking): Promise<{ ok: boolean; message: string }> {
+  const data = await relay(
+    { action: 'cancel' },
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: b.id }) },
+    30000,
+  )
+  return { ok: !!data.ok, message: data.message ?? data.error ?? 'Réponse inattendue' }
+}
