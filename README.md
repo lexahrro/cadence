@@ -69,11 +69,11 @@ Mise en place (une fois) :
    ```bash
    supabase login
    supabase link --project-ref <ref>
-   supabase secrets set BJ_CLUB=tclafrette BJ_USERNAME='<identifiant>' BJ_PASSWORD='<mot de passe>' CADENCE_KEY=$(openssl rand -hex 24)
+   KEY=$(openssl rand -hex 24); echo "$KEY"   # clé à recopier dans Cadence
+   supabase secrets set BJ_CLUB=tclafrette BJ_USERNAME='<identifiant>' BJ_PASSWORD='<mot de passe>' CADENCE_KEY="$KEY"
    supabase secrets list            # vérifier (les valeurs restent masquées)
    supabase functions deploy ballejaune-slots --no-verify-jwt
    ```
-   Garder la valeur de `CADENCE_KEY` (la générer à part avec `openssl rand -hex 24` pour la copier).
 3. Dans Cadence → **Réglages → Balle Jaune** : adresse
    `https://<ref>.supabase.co/functions/v1/ballejaune-slots` et la clé `CADENCE_KEY`.
 
