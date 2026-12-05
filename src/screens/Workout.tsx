@@ -3,18 +3,17 @@ import { Navigate, useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import ExerciseBlock from '../components/ExerciseBlock'
 import SupersetBlock from '../components/SupersetBlock'
-import { flatIds, type Block, type Exercise } from '../data/types'
+import { blockKey as keyOf, flatIds, type Block, type Exercise } from '../data/types'
 import ExercisePicker from '../components/ExercisePicker'
 import Header from '../components/Header'
 import RestTimer, { type RestState } from '../components/RestTimer'
 import { sessionTitle, useActiveWorkout, useExercises, useTemplates } from '../data/hooks'
-import { deleteSession, finishWorkout, setsOfSession, updateSession } from '../data/repo'
+import { blockOpened, blockSetLogged, deleteSession, finishWorkout, setsOfSession, updateSession } from '../data/repo'
 import { useNow } from '../lib/useNow'
 import { guard } from '../lib/guard'
 import { useConfirm } from '../components/Confirm'
 
 const REST_KEY = 'cadence.rest'
-const keyOf = (b: Block) => b.join('+')
 
 function Elapsed({ since }: { since: number }) {
   const now = useNow()
@@ -63,6 +62,7 @@ export default function Workout() {
   const addBlock = async (block: Block) => {
     setPicking(null)
     await guard(updateSession(session.id, { blocks: [...session.blocks, block] }), 'ajout exercice')
+    guard(blockOpened(session.id, keyOf(block)), 'chrono')
     setOpenId(keyOf(block))
   }
   const logged = (sec: number) => setRest({ end: Date.now() + sec * 1000, total: sec })
@@ -96,8 +96,10 @@ export default function Workout() {
         const common = {
           sessionId: session.id,
           open: openId === key,
-          onOpen: () => setOpenId(key),
-          onLogged: logged,
+          timer: session.blockTimers?.[key],
+          // Passer à un autre bloc arrête le chrono du précédent
+          onOpen: () => { if (openId !== key) guard(blockOpened(session.id, key), 'chrono'); setOpenId(key) },
+          onLogged: (sec: number) => { logged(sec); guard(blockSetLogged(session.id, key), 'chrono') },
           onRemove: () => updateSession(session.id, { blocks: session.blocks.filter((b) => keyOf(b) !== key) }),
         }
         return exs.length === 1 ? (

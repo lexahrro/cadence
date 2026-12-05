@@ -8,12 +8,13 @@ import Sheet from '../components/Sheet'
 import { db } from '../data/db'
 import { sessionTitle, useAllExercises, useTemplates } from '../data/hooks'
 import { deleteSession, deleteSet, deleteSets, saveTemplate, setsOfSession, updateSession } from '../data/repo'
-import { blockLabel, describeBlocks, flatIds, SPORT_LABEL, type Block, type Exercise, type Session, type WorkoutSet } from '../data/types'
+import { blockKey, blockLabel, describeBlocks, flatIds, SPORT_LABEL, type Block, type Exercise, type Session, type WorkoutSet } from '../data/types'
 import { RoundLine, toRounds } from '../components/SupersetBlock'
 import { formatLong } from '../lib/dates'
 import { durationToInput, formatDuration, formatNum, parseDuration } from '../lib/format'
 import { guard } from '../lib/guard'
 import { useConfirm } from '../components/Confirm'
+import BlockClock from '../components/BlockClock'
 
 export default function SessionView() {
   const { id } = useParams()
@@ -92,11 +93,12 @@ function WorkoutDetail({ session }: { session: Session }) {
       {blocks.map((block) => {
         const exs = block.map((id) => byId.get(id) ?? ({ id, name: 'Exercice supprimé' } as Exercise))
         const list = sets.filter((s) => block.includes(s.exerciseId))
+        const timer = session.blockTimers?.[blockKey(block)]
         if (exs.length > 1) {
           return (
             <div className="ex-card" key={block.join('+')} style={{ marginTop: 12 }}>
               <div className="small" style={{ color: 'var(--accent)', fontWeight: 600 }}>{blockLabel(exs.length)}</div>
-              <div className="ex-head"><h3>{exs.map((e) => e.name).join(' + ')}</h3></div>
+              <div className="ex-head"><h3>{exs.map((e) => e.name).join(' + ')}</h3><BlockClock timer={timer} /></div>
               {list.length === 0 && <div className="muted small">Aucun tour</div>}
               {toRounds(exs, list).map((r, i) => (
                 <RoundLine key={i} round={r} i={i} exercises={exs} onDelete={async () => (await ask('Supprimer ce tour ?', 'Supprimer')) && deleteSets(r.filter((x): x is WorkoutSet => !!x).map((x) => x.id))} />
@@ -106,7 +108,7 @@ function WorkoutDetail({ session }: { session: Session }) {
         }
         return (
           <div className="ex-card" key={block[0]} style={{ marginTop: 12 }}>
-            <div className="ex-head"><h3>{exs[0].name}</h3></div>
+            <div className="ex-head"><h3>{exs[0].name}</h3><BlockClock timer={timer} /></div>
             {list.length === 0 && <div className="muted small">Aucune série</div>}
             {list.map((s, i) => <SetLine key={s.id} s={s} i={i} bodyweight={exs[0].bodyweight} onDelete={async () => (await ask('Supprimer cette série ?', 'Supprimer')) && deleteSet(s.id)} />)}
           </div>
