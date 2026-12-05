@@ -158,3 +158,45 @@ export async function importBjHistory(force = false): Promise<number> {
   localStorage.setItem(IMPORT_AT_KEY, String(Date.now()))
   return added
 }
+
+// ---------- Import des passages en salle Wellpass ----------
+
+export interface WpCheckin { date: string; time: string; gym: string }
+const WP_IMPORT_AT_KEY = 'cadence.wellpass.importAt'
+
+/**
+ * Ajoute à Cadence, en séances de muscu terminées (sans exercices), les passages Wellpass
+ * listés dans le secret WELLPASS_CSV du relais. Ignore un passage déjà importé (même supprimé
+ * depuis) ou un jour où une séance de muscu a été saisie dans Cadence. Au plus une fois par jour.
+ */
+export async function importWellpass(force = false): Promise<number> {
+  const { url, key } = getBjConfig()
+  if (!url || !key) return 0
+  const last = Number(localStorage.getItem(WP_IMPORT_AT_KEY) ?? 0)
+  if (!force && Date.now() - last < 24 * 3600000) return 0
+  const { addSession, workoutSessionsAll } = await import('../data/repo')
+  const data = await relay({ action: 'wellpass' }, {}, 20000)
+  const list: WpCheckin[] = data.sessions ?? []
+  const existing = await workoutSessionsAll()
+  const imported = new Set(existing.map((s) => s.externalId).filter(Boolean))
+  const manualDays = new Set(existing.filter((s) => !s.externalId && s.deletedAt === null).map((s) => s.date))
+  let added = 0
+  for (const c of list.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))) {
+    const ext = `wellpass:${c.date}T${c.time}`
+    if (imported.has(ext) || manualDays.has(c.date)) continue
+    const [y, m, d] = c.date.split('-').map(Number)
+    const [hh, mm] = c.time.split(':').map(Number)
+    await addSession({
+      sport: 'workout',
+      status: 'done',
+      date: c.date,
+      startedAt: new Date(y, m - 1, d, hh, mm).getTime(),
+      note: `${c.gym} · ${c.time} (Wellpass)`,
+      externalId: ext,
+    })
+    imported.add(ext)
+    added++
+  }
+  localStorage.setItem(WP_IMPORT_AT_KEY, String(Date.now()))
+  return added
+}

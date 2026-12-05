@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import Header from '../components/Header'
 import { IconGear } from '../components/Icons'
@@ -9,6 +9,7 @@ import { startWorkout } from '../data/repo'
 import { describeBlocks, SPORT_LABEL, type Sport, type Template } from '../data/types'
 import { addDays, dayKey, formatLong, startOfWeek, todayKey } from '../lib/dates'
 import { guard } from '../lib/guard'
+import { importWellpass } from '../lib/ballejaune'
 
 const SPORTS: Sport[] = ['workout', 'run', 'tennis']
 
@@ -19,6 +20,14 @@ export default function Home() {
   const active = useActiveWorkout()
   const counts = useSetCounts()
   const [picking, setPicking] = useState(false)
+  const [importMsg, setImportMsg] = useState('')
+
+  // Import automatique des passages en salle Wellpass via le relais (silencieux en cas d'erreur).
+  useEffect(() => {
+    importWellpass()
+      .then((n) => n > 0 && setImportMsg(`${n} séance${n > 1 ? 's' : ''} de muscu importée${n > 1 ? 's' : ''} depuis Wellpass.`))
+      .catch(() => {})
+  }, [])
   const exercises = useExercises()
   const names = new Map((exercises ?? []).map((e) => [e.id, e.name]))
 
@@ -38,6 +47,8 @@ export default function Home() {
         sub={formatLong(todayKey())}
         right={<Link to="/settings" className="icon-btn" aria-label="Réglages"><IconGear /></Link>}
       />
+
+      {importMsg && <div className="card small" style={{ color: 'var(--workout)', marginBottom: 10 }}>{importMsg}</div>}
 
       {active ? (
         <Link to="/workout" className="live-banner">

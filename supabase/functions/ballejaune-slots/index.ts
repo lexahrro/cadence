@@ -365,6 +365,15 @@ async function history() {
   return { status: 200, body: { sessions: list } }
 }
 
+// Passages en salle Wellpass (pas d'API) : liste saisie par Alex dans le secret WELLPASS_CSV,
+// une entrée par ligne ou séparée par « ; » : « AAAA-MM-JJ,HH:MM,Salle » (en-tête et guillemets tolérés).
+function wellpass() {
+  const raw = Deno.env.get('WELLPASS_CSV') ?? ''
+  const re = /(\d{4}-\d{2}-\d{2})[\s,;T]+(\d{1,2}:\d{2})[\s,]+"?([^;\n\r"]+)"?/g
+  const sessions = [...raw.matchAll(re)].map((m) => ({ date: m[1], time: m[2].padStart(5, '0'), gym: m[3].trim() }))
+  return { status: 200, body: { sessions } }
+}
+
 async function cancel(body: Record<string, unknown>) {
   const id = String(int(body.id, 1, 1e12))
   // Sécurité : n'annule qu'une réservation à venir de ma liste.
@@ -409,6 +418,7 @@ Deno.serve(async (req) => {
     else if (action === 'book' && req.method === 'POST') r = await book(await req.json().catch(() => ({})))
     else if (action === 'mine') r = await myBookings()
     else if (action === 'history') r = await history()
+    else if (action === 'wellpass') r = wellpass()
     else if (action === 'cancel' && req.method === 'POST') r = await cancel(await req.json().catch(() => ({})))
     else return json({ error: 'Action inconnue' }, 400)
     return json(r.body, r.status)
