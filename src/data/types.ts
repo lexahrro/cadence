@@ -31,7 +31,18 @@ export interface Session extends SyncFields {
    * deux ou plus = bi-set / tri-set / circuit (les exercices s'enchaînent, repos après le tour).
    */
   blocks: Block[]
+  /**
+   * Muscu : chrono par bloc, indexé par blockKey. Optionnel : absent des séances
+   * plus anciennes, ignoré sans risque par une ancienne version de l'app.
+   */
+  blockTimers?: Record<string, BlockTimer>
 }
+
+/** ms : temps cumulé arrêté ; since : début de la période en cours (null = arrêté) */
+export interface BlockTimer { ms: number; since: number | null }
+
+export const blockKey = (b: Block) => b.join('+')
+export const timerMs = (t: BlockTimer | undefined, now: number) => (t ? t.ms + (t.since != null ? Math.max(0, now - t.since) : 0) : 0)
 
 /** Liste d'ids d'exercices */
 export type Block = string[]

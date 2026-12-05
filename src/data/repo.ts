@@ -3,7 +3,7 @@
  * updatedAt / deletedAt soient toujours tenus à jour (base de la synchro v2).
  */
 import { db, toBlocks } from './db'
-import type { Block, Exercise, Session, Sport, SyncFields, Template, WorkoutSet } from './types'
+import type { Block, BlockTimer, Exercise, Session, Sport, SyncFields, Template, WorkoutSet } from './types'
 import { todayKey } from '../lib/dates'
 
 type New<T> = Omit<T, keyof SyncFields>
@@ -70,8 +70,52 @@ export async function startWorkout(template?: Template) {
 
 export async function finishWorkout(s: Session) {
   const durationMin = s.startedAt ? Math.max(1, Math.round((Date.now() - s.startedAt) / 60000)) : null
+  await stopBlockTimers(s.id)
   await updateSession(s.id, { status: 'done', durationMin })
 }
+
+// ---------- Chrono par bloc ----------
+
+const stopped = (t: BlockTimer, now: number): BlockTimer =>
+  t.since == null ? t : { ms: t.ms + Math.max(0, now - t.since), since: null }
+
+/**
+ * Met à jour les chronos de blocs. Relit la séance dans une transaction pour ne pas
+ * écraser une modif concurrente. Tous les chronos autres que `key` sont arrêtés.
+ * - 'set' : une série/un tour vient d'être validé dans `key` → démarre son chrono
+ *   (au début de séance si c'est le premier bloc travaillé), ou le relance s'il était arrêté.
+ * - 'open' : on passe sur le bloc `key` → arrête seulement les autres.
+ */
+async function touchTimers(sessionId: string, key: string | null, mode: 'set' | 'open') {
+  await db.transaction('rw', db.sessions, async () => {
+    const s = await db.sessions.get(sessionId)
+    if (!s || s.status !== 'active') return
+    const now = Date.now()
+    const cur = s.blockTimers ?? {}
+    const next: Record<string, BlockTimer> = {}
+    let changed = false
+    for (const [k, t] of Object.entries(cur)) {
+      next[k] = k === key ? t : stopped(t, now)
+      if (next[k] !== t) changed = true
+    }
+    if (mode === 'set' && key) {
+      const t = next[key]
+      if (!t) {
+        const first = Object.keys(cur).length === 0
+        next[key] = { ms: 0, since: first && s.startedAt ? s.startedAt : now }
+        changed = true
+      } else if (t.since == null) {
+        next[key] = { ms: t.ms, since: now }
+        changed = true
+      }
+    }
+    if (changed) await db.sessions.update(sessionId, { blockTimers: next, updatedAt: now })
+  })
+}
+
+export const blockSetLogged = (sessionId: string, key: string) => touchTimers(sessionId, key, 'set')
+export const blockOpened = (sessionId: string, key: string) => touchTimers(sessionId, key, 'open')
+const stopBlockTimers = (sessionId: string) => touchTimers(sessionId, null, 'open')
 
 // ---------- Exercices ----------
 

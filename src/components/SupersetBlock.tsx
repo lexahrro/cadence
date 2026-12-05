@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { addRound, deleteSets, lastSetOf, setBodyweight } from '../data/repo'
-import { blockLabel, type Exercise, type WorkoutSet } from '../data/types'
+import { blockLabel, type BlockTimer, type Exercise, type WorkoutSet } from '../data/types'
+import BlockClock from './BlockClock'
 import { formatLoad, formatNum, formatRest } from '../lib/format'
 import { DEFAULT, RESTS, RPES, toEntry, type Entry } from './ExerciseBlock'
 import { IconCheck, IconX } from './Icons'
@@ -35,7 +36,7 @@ export function RoundLine({ round, i, exercises, onDelete }: { round: (WorkoutSe
   )
 }
 
-export default function SupersetBlock({ sessionId, exercises, sets, open, onOpen, onLogged, onRemove }: {
+export default function SupersetBlock({ sessionId, exercises, sets, open, onOpen, onLogged, onRemove, timer }: {
   sessionId: string
   exercises: Exercise[]
   sets: WorkoutSet[]
@@ -43,6 +44,7 @@ export default function SupersetBlock({ sessionId, exercises, sets, open, onOpen
   onOpen: () => void
   onLogged: (restSec: number) => void
   onRemove: () => void
+  timer?: BlockTimer
 }) {
   const [entries, setEntries] = useState<Entry[] | null>(null)
   const [restSec, setRestSec] = useState(90)
@@ -83,7 +85,10 @@ export default function SupersetBlock({ sessionId, exercises, sets, open, onOpen
         {rounds.length === 0 ? (
           <button className="btn sm ghost" onClick={onRemove}>Retirer</button>
         ) : (
-          <span className="muted small num" style={{ flex: 'none' }}>{rounds.length} tour{rounds.length > 1 ? 's' : ''}</span>
+          <div style={{ textAlign: 'right', flex: 'none' }}>
+            <BlockClock timer={timer} />
+            <span className="muted small num">{rounds.length} tour{rounds.length > 1 ? 's' : ''}</span>
+          </div>
         )}
       </div>
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { addSet, deleteSet, lastSetOf, setBodyweight, updateSet } from '../data/repo'
-import type { Exercise, WorkoutSet } from '../data/types'
+import type { BlockTimer, Exercise, WorkoutSet } from '../data/types'
+import BlockClock from './BlockClock'
 import { formatLoad, formatNum, formatRest } from '../lib/format'
 import { IconCheck, IconX } from './Icons'
 import Stepper from './Stepper'
@@ -26,7 +27,7 @@ export function SetLine({ s, i, bodyweight, onTap, onDelete, editing }: { s: Wor
 }
 
 export default function ExerciseBlock({
-  sessionId, exercise, sets, open, onOpen, onLogged, onRemove,
+  sessionId, exercise, sets, open, onOpen, onLogged, onRemove, timer,
 }: {
   sessionId: string
   exercise: Exercise
@@ -35,6 +36,7 @@ export default function ExerciseBlock({
   onOpen: () => void
   onLogged: (restSec: number) => void
   onRemove: () => void
+  timer?: BlockTimer
 }) {
   const [entry, setEntry] = useState<Entry | null>(null)
   const [editId, setEditId] = useState<string | null>(null)
@@ -69,7 +71,10 @@ export default function ExerciseBlock({
         {sets.length === 0 ? (
           <button className="btn sm ghost" onClick={onRemove}>Retirer</button>
         ) : (
-          <span className="muted small num">{sets.length} série{sets.length > 1 ? 's' : ''}</span>
+          <div style={{ textAlign: 'right', flex: 'none' }}>
+            <BlockClock timer={timer} />
+            <span className="muted small num">{sets.length} série{sets.length > 1 ? 's' : ''}</span>
+          </div>
         )}
       </div>
 
