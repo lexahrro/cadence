@@ -59,8 +59,9 @@ scripts/make-icons.mjs   génère les icônes PNG (Playwright)
 L'écran **Tennis** affiche les créneaux libres du club (aujourd'hui / demain). Balle Jaune n'a pas
 d'API publique et n'accepte pas d'appels depuis un autre site : un petit relais Supabase
 (`supabase/functions/ballejaune-slots`) se connecte avec ton compte, lit le planning et renvoie
-la liste des créneaux libres. Il est en lecture seule : il n'appelle jamais les adresses de
-réservation ni d'annulation.
+la liste des créneaux libres. Toucher un terrain ouvre une feuille de réservation : choix du
+partenaire (récents en tête, recherche parmi les membres), puis réservation via le relais.
+Le relais n'appelle jamais l'annulation ni les favoris, et ne relance jamais une réservation.
 
 Mise en place (une fois) :
 

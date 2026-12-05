@@ -1,10 +1,13 @@
-// Relais Cadence → Balle Jaune : renvoie les créneaux libres d'un jour, en lecture seule.
+// Relais Cadence → Balle Jaune : créneaux libres du jour, liste des membres, réservation.
 // Secrets (supabase secrets set …) : BJ_USERNAME, BJ_PASSWORD, BJ_CLUB (ex. tclafrette), CADENCE_KEY.
 // Déploiement : supabase functions deploy ballejaune-slots --no-verify-jwt
 //   (l'accès est protégé par l'en-tête x-cadence-key, pas par le JWT Supabase).
 //
-// N'appelle QUE la page club, le formulaire de connexion et /reservation/day.
-// Ne jamais appeler /reservation/switch, /booking/* (une simple requête GET /booking/cancel/... annule une résa).
+// Appels autorisés : page club, connexion, /reservation/day, /reservation/switch (ouvre le formulaire),
+// /reservation/switch/get-members (liste) et /reservation/process avec action_type=create (réserve).
+// Ne JAMAIS appeler /booking/* (un simple GET /booking/cancel/... annule une résa)
+// ni /reservation/switch/users-favorites (un GET bascule un favori).
+// Une réservation n'est jamais relancée automatiquement (risque de doublon).
 
 import { DOMParser } from 'npm:linkedom@0.18.15'
 
@@ -66,6 +69,45 @@ function parseLoginForm(doc: Document): { action: string; fields: Record<string,
   }
   return { action: form.getAttribute('action') ?? '', fields }
 }
+
+
+/** Membres (partenaires possibles) d'une page de /reservation/switch/get-members. */
+function parseMembers(doc: Document): { id: string; name: string }[] {
+  const out: { id: string; name: string }[] = []
+  for (const tr of Array.from(doc.querySelectorAll('tr[data-rowid]'))) {
+    const id = tr.getAttribute('data-rowid') ?? ''
+    const name = tr.querySelector('.reservation-users-list-fullname')?.textContent?.replace(/\s+/g, ' ').trim()
+    if (/^\d+$/.test(id) && name) out.push({ id, name })
+  }
+  return out
+}
+
+/** Champs du formulaire de réservation tels qu'un navigateur les enverrait (cases non cochées exclues). */
+function serializeBookingForm(doc: Document): [string, string][] | null {
+  const form = doc.querySelector('form#reservation-form')
+  if (!form) return null
+  const out: [string, string][] = []
+  for (const el of Array.from(form.querySelectorAll('input[name], select[name], textarea[name]'))) {
+    const name = el.getAttribute('name')!
+    const tag = el.tagName.toLowerCase()
+    const type = (el.getAttribute('type') ?? '').toLowerCase()
+    if (tag === 'select') {
+      const opt = el.querySelector('option[selected]') ?? el.querySelector('option')
+      out.push([name, opt?.getAttribute('value') ?? opt?.textContent ?? ''])
+    } else if (tag === 'textarea') {
+      out.push([name, el.textContent ?? ''])
+    } else if (type === 'checkbox' || type === 'radio') {
+      if (el.hasAttribute('checked')) out.push([name, el.getAttribute('value') ?? 'on'])
+    } else if (type !== 'submit' && type !== 'button') {
+      out.push([name, el.getAttribute('value') ?? ''])
+    }
+  }
+  return out
+}
+
+// deno-lint-ignore no-explicit-any
+const alertText = (a: any) => [a.title, a.html && stripHtml(String(a.html)), a.text].filter(Boolean).join(' — ')
+const stripHtml = (s: string) => s.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()
 
 // ---------- Relais ----------
 
@@ -148,11 +190,110 @@ async function day(offset: number, group: string) {
 function cors(origin: string | null) {
   const h: Record<string, string> = {
     'Access-Control-Allow-Headers': 'x-cadence-key, content-type',
-    'Access-Control-Allow-Methods': 'GET, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     Vary: 'Origin',
   }
   if (origin && ALLOWED_ORIGINS.includes(origin)) h['Access-Control-Allow-Origin'] = origin
   return h
+}
+
+const int = (v: unknown, min: number, max: number) => {
+  const n = Number(v)
+  if (!Number.isInteger(n) || n < min || n > max) throw new BadRequest()
+  return n
+}
+class BadRequest extends Error {
+  constructor() { super('Paramètres invalides') }
+}
+
+/** Exécute `fn` avec une session ; se reconnecte une fois si elle renvoie null (session expirée). */
+async function withSession<T>(fn: () => Promise<T | null>): Promise<T | null> {
+  if (jar.size) {
+    const r = await fn()
+    if (r != null) return r
+  }
+  await login()
+  return fn()
+}
+
+async function slots(q: URLSearchParams) {
+  const offset = int(q.get('date') ?? 0, 0, 14)
+  const group = q.get('group') ?? '-1'
+  if (!/^-?\d+$/.test(group)) throw new BadRequest()
+  const doc = await withSession(() => day(offset, group))
+  if (!doc) return { status: 502, body: { error: 'Planning indisponible après connexion (identifiants ou format du site ?)' } }
+  const date = new Date(Date.now() + offset * 86400000).toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' })
+  return { status: 200, body: { date, groups: parseGroups(doc), slots: parseFreeSlots(doc) } }
+}
+
+type SlotRef = { date: number; schedule: number; timestart: number; duration: number }
+const slotRef = (o: Record<string, unknown>): SlotRef => ({
+  date: int(o.date, 0, 14),
+  schedule: int(o.schedule, 1, 1e9),
+  timestart: int(o.timestart, 0, 1439),
+  duration: int(o.duration, 1, 600),
+})
+const slotParams = (s: SlotRef) => ({ date: String(s.date), schedule: String(s.schedule), timestart: String(s.timestart), duration: String(s.duration), row: '' })
+
+// Liste des membres gardée tant que l'instance est chaude (elle change rarement).
+let membersCache: { at: number; list: { id: string; name: string }[] } | null = null
+
+async function members(q: URLSearchParams) {
+  if (membersCache && Date.now() - membersCache.at < 6 * 3600_000) return { status: 200, body: { members: membersCache.list } }
+  const s = slotRef(Object.fromEntries(q))
+  const page = async (p: number) => {
+    const res = await bj(`/reservation/switch/get-members?${new URLSearchParams({ page: String(p), ajaxtable: 'true', ...slotParams(s) })}`, {}, true)
+    if (!res.ok || !(res.headers.get('content-type') ?? '').includes('json')) return null
+    const j = await res.json()
+    return { list: parseMembers(parse(`<table><tbody>${j.items ?? ''}</tbody></table>`)), last: Number(j.paginator?.last ?? 1) }
+  }
+  const first = await withSession(() => page(1))
+  if (!first) return { status: 502, body: { error: 'Liste des membres indisponible' } }
+  const list = [...first.list]
+  for (let p = 2; p <= Math.min(first.last, 20); p++) list.push(...((await page(p))?.list ?? []))
+  const seen = new Set<string>()
+  const uniq = list.filter((m) => !seen.has(m.id) && seen.add(m.id)).sort((a, b) => a.name.localeCompare(b.name, 'fr'))
+  membersCache = { at: Date.now(), list: uniq }
+  return { status: 200, body: { members: uniq } }
+}
+
+async function book(body: Record<string, unknown>) {
+  const s = slotRef(body)
+  const partner = String(int(body.partner, 1, 1e12))
+  // 1. Ouvre le formulaire (lecture seule) : jeton CSRF et champs par défaut. Peut être relancé après reconnexion.
+  //    Si la résa est impossible (quota atteint…), Balle Jaune répond ici en JSON avec success:false.
+  const opened = await withSession(async (): Promise<{ fields: [string, string][] } | { refused: string } | null> => {
+    const res = await bj('/reservation/switch', {
+      method: 'POST',
+      body: new URLSearchParams(slotParams(s)),
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+    }, true)
+    if (!res.ok) return null
+    if ((res.headers.get('content-type') ?? '').includes('json')) {
+      const j = await res.json().catch(() => null)
+      return j && j.success === false && j.alert ? { refused: alertText(j.alert) || 'Réservation impossible.' } : null
+    }
+    const f = serializeBookingForm(parse(await res.text()))
+    return f && f.some(([k]) => k === 'csrf_reservation') ? { fields: f } : null
+  })
+  if (!opened) return { status: 409, body: { ok: false, message: 'Créneau indisponible ou formulaire introuvable.' } }
+  if ('refused' in opened) return { status: 200, body: { ok: false, message: opened.refused } }
+  const fields = opened.fields
+  // 2. Valide (une seule fois, jamais relancé).
+  const form = new URLSearchParams(fields.filter(([k]) => !['action_type', 'choice', 'with_member[]'].includes(k)))
+  form.set('action_type', 'create')
+  form.set('choice', 'with_member')
+  form.append('with_member[]', partner)
+  const res = await bj('/reservation/process', {
+    method: 'POST',
+    body: form,
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+  }, true)
+  const j = await res.json().catch(() => null)
+  if (!j) return { status: 502, body: { ok: false, message: `Réponse inattendue de Balle Jaune (HTTP ${res.status}). Vérifie sur Balle Jaune avant de réessayer.` } }
+  const message = alertText(j.alert ?? {}) || (j.success ? 'Réservation ajoutée' : 'Réservation refusée')
+  const formErrors = j.form_errors ? stripHtml(JSON.stringify(j.form_errors).replace(/[{}\[\]"]/g, ' ')) : ''
+  return { status: 200, body: { ok: j.success === true, message: formErrors ? `${message} (${formErrors})` : message } }
 }
 
 Deno.serve(async (req) => {
@@ -161,22 +302,20 @@ Deno.serve(async (req) => {
   const json = (data: unknown, status = 200) =>
     new Response(JSON.stringify(data), { status, headers: { ...headers, 'Content-Type': 'application/json; charset=utf-8' } })
 
-  if (req.headers.get('x-cadence-key') !== Deno.env.get('CADENCE_KEY')) return json({ error: 'Clé invalide' }, 401)
+  const key = Deno.env.get('CADENCE_KEY')
+  if (!key || req.headers.get('x-cadence-key') !== key) return json({ error: 'Clé invalide' }, 401)
 
   const q = new URL(req.url).searchParams
-  const offset = Math.max(0, Math.min(14, Number(q.get('date') ?? 0) || 0))
-  const group = q.get('group') ?? '-1'
-
+  const action = q.get('action') ?? 'slots'
   try {
-    let doc = jar.size ? await day(offset, group) : null
-    if (!doc) {
-      await login()
-      doc = await day(offset, group)
-    }
-    if (!doc) return json({ error: 'Planning indisponible après connexion (identifiants ou format du site ?)' }, 502)
-    const date = new Date(Date.now() + offset * 86400000).toLocaleDateString('sv-SE', { timeZone: 'Europe/Paris' })
-    return json({ date, groups: parseGroups(doc), slots: parseFreeSlots(doc) })
+    let r: { status: number; body: unknown }
+    if (action === 'slots') r = await slots(q)
+    else if (action === 'members') r = await members(q)
+    else if (action === 'book' && req.method === 'POST') r = await book(await req.json().catch(() => ({})))
+    else return json({ error: 'Action inconnue' }, 400)
+    return json(r.body, r.status)
   } catch (e) {
+    if (e instanceof BadRequest) return json({ error: e.message }, 400)
     return json({ error: (e as Error).message }, 502)
   }
 })

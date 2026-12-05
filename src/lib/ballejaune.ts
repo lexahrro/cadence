@@ -41,3 +41,59 @@ export async function fetchBjDay(offset: number, group: string, signal?: AbortSi
   if (!res.ok) throw new Error(data.error ?? `Erreur du relais (HTTP ${res.status})`)
   return data as BjDay
 }
+
+// ---------- Réservation ----------
+
+export interface BjMember { id: string; name: string }
+const MEMBERS_KEY = 'cadence.ballejaune.members'
+const RECENT_KEY = 'cadence.ballejaune.recent'
+
+async function relay(params: Record<string, string>, init: RequestInit = {}, ms = 20000) {
+  const { url, key } = getBjConfig()
+  if (!url || !key) throw new Error('Relais Balle Jaune non configuré (Réglages).')
+  const u = new URL(url)
+  for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v)
+  const res = await fetch(u, { ...init, headers: { ...init.headers, 'x-cadence-key': key }, signal: AbortSignal.timeout(ms) }).catch((e: Error) => {
+    throw new Error(e.name === 'TimeoutError' ? `Balle Jaune ne répond pas (${ms / 1000} s).` : 'Relais injoignable (réseau ?).')
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok && !('ok' in data)) throw new Error(data.error ?? `Erreur du relais (HTTP ${res.status})`)
+  return data
+}
+
+const slotQuery = (s: BjSlot, offset: number) => ({ date: String(offset), schedule: s.courtId, timestart: String(s.startMin), duration: String(s.duration) })
+
+/** Membres du club (cache local 7 jours). */
+export async function fetchBjMembers(s: BjSlot, offset: number): Promise<BjMember[]> {
+  try {
+    const c = JSON.parse(localStorage.getItem(MEMBERS_KEY) ?? 'null')
+    if (c && Date.now() - c.at < 7 * 86400000 && c.list?.length) return c.list
+  } catch { /* cache illisible */ }
+  const data = await relay({ action: 'members', ...slotQuery(s, offset) }, {}, 30000)
+  const list: BjMember[] = data.members ?? []
+  if (list.length) localStorage.setItem(MEMBERS_KEY, JSON.stringify({ at: Date.now(), list }))
+  return list
+}
+
+export function getRecentPartners(): BjMember[] {
+  try {
+    return JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]')
+  } catch {
+    return []
+  }
+}
+function pushRecentPartner(m: BjMember) {
+  const list = [m, ...getRecentPartners().filter((r) => r.id !== m.id)].slice(0, 6)
+  localStorage.setItem(RECENT_KEY, JSON.stringify(list))
+}
+
+/** Réserve le créneau avec un partenaire. Jamais relancé automatiquement. */
+export async function bookBj(s: BjSlot, offset: number, partner: BjMember): Promise<{ ok: boolean; message: string }> {
+  const data = await relay(
+    { action: 'book' },
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...slotQuery(s, offset), partner: partner.id }) },
+    30000,
+  )
+  if (data.ok) pushRecentPartner(partner)
+  return { ok: !!data.ok, message: data.message ?? data.error ?? 'Réponse inattendue' }
+}
