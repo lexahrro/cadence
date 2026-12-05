@@ -9,7 +9,7 @@ import { startWorkout } from '../data/repo'
 import { describeBlocks, SPORT_LABEL, type Sport, type Template } from '../data/types'
 import { addDays, dayKey, formatLong, startOfWeek, todayKey } from '../lib/dates'
 import { guard } from '../lib/guard'
-import { importWellpass } from '../lib/ballejaune'
+import { importTennisExtra, importWellpass } from '../lib/ballejaune'
 
 const SPORTS: Sport[] = ['workout', 'run', 'tennis']
 
@@ -26,6 +26,10 @@ export default function Home() {
   useEffect(() => {
     importWellpass()
       .then((n) => n > 0 && setImportMsg(`${n} séance${n > 1 ? 's' : ''} de muscu importée${n > 1 ? 's' : ''} depuis Wellpass.`))
+      .catch(() => {})
+    // Séances de tennis d'autres clubs (secret TENNIS_CSV du relais).
+    importTennisExtra()
+      .then((n) => n > 0 && setImportMsg(`${n} séance${n > 1 ? 's' : ''} de tennis importée${n > 1 ? 's' : ''}.`))
       .catch(() => {})
   }, [])
   const exercises = useExercises()
