@@ -1,19 +1,27 @@
 import { useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import Header from '../components/Header'
 import SessionItem from '../components/SessionItem'
+import Sheet from '../components/Sheet'
 import { sessionTitle, useSessions, useSetCounts, useTemplates } from '../data/hooks'
 import { SPORT_LABEL, type Session, type Sport } from '../data/types'
-import { addDays, addMonths, dayKey, formatLong, formatMonth, monthKey, startOfWeek, todayKey } from '../lib/dates'
+import { addDays, addMonths, dayKey, formatLong, formatMonth, monthKey, parseKey, startOfWeek, todayKey } from '../lib/dates'
 
 const DOW = ['L', 'M', 'M', 'J', 'V', 'S', 'D']
 const SPORTS: Sport[] = ['workout', 'run', 'tennis']
+const isDay = (k: string | null): k is string => !!k && /^\d{4}-\d{2}-\d{2}$/.test(k)
 
 export default function Calendar() {
   const sessions = useSessions()
   const templates = useTemplates()
   const counts = useSetCounts()
-  const [month, setMonth] = useState(() => addMonths(new Date(), 0))
-  const [sel, setSel] = useState<string | null>(todayKey())
+  const nav = useNavigate()
+  // Jour choisi gardé dans l'URL : on le retrouve en revenant du formulaire d'ajout.
+  const [params, setParams] = useSearchParams()
+  const sel = isDay(params.get('d')) ? params.get('d')! : todayKey()
+  const setSel = (k: string) => setParams({ d: k }, { replace: true })
+  const [month, setMonth] = useState(() => addMonths(parseKey(sel), 0))
+  const [adding, setAdding] = useState(false)
 
   const byDay = new Map<string, Session[]>()
   for (const s of sessions ?? []) {
@@ -70,7 +78,25 @@ export default function Calendar() {
           <h2 className="section">{formatLong(sel)}</h2>
           {selList.length === 0 && <div className="empty">Repos.</div>}
           {selList.map((s) => <SessionItem key={s.id} s={s} showDate={false} title={sessionTitle(s, templates)} setCount={counts?.get(s.id) ?? 0} />)}
+          {sel <= today && (
+            <button className="btn block" style={{ marginTop: 12 }} onClick={() => setAdding(true)}>+ Ajouter une séance</button>
+          )}
         </>
+      )}
+
+      {adding && sel && (
+        <Sheet title={`Ajouter · ${formatLong(sel)}`} onClose={() => setAdding(false)}>
+          {SPORTS.map((sp) => (
+            <button
+              key={sp}
+              className="list-item"
+              onClick={() => { setAdding(false); nav(`/log/${sp}?date=${sel}`) }}
+            >
+              <span className={`dot ${sp}`} />
+              <div className="grow" style={{ fontWeight: 550 }}>{SPORT_LABEL[sp]}</div>
+            </button>
+          ))}
+        </Sheet>
       )}
     </>
   )
