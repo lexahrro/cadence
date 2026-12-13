@@ -111,7 +111,8 @@ export default function ImportSki() {
       <button className="btn block" style={{ marginTop: 6 }} disabled={busy} onClick={() => input.current?.click()}>
         Choisir un fichier Slopes
       </button>
-      <input ref={input} type="file" accept=".slopes,.zip,application/zip,application/octet-stream" multiple hidden onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) run(f) }} />
+      {/* Pas de filtre « accept » : Android ne connaît pas l’extension .slopes et grise ces fichiers. */}
+      <input ref={input} type="file" multiple hidden onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) run(f) }} />
       <p className="muted small">
         Dans Slopes, exporte tes données puis partage-les vers Cadence (un fichier .slopes ou le zip de l’export complet). Seules les journées nouvelles sont ajoutées ; plusieurs fichiers du même jour forment une seule séance.
       </p>
