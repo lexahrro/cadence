@@ -49,7 +49,16 @@ export interface Session extends SyncFields {
 }
 
 /** Ski : station, nombre de descentes, dénivelé descendu (m), vitesse max (km/h) */
-export interface SkiStats { resort: string; runs: number | null; verticalM: number | null; topSpeedKmh: number | null }
+export interface SkiStats {
+  resort: string
+  runs: number | null
+  verticalM: number | null
+  topSpeedKmh: number | null
+  /** Fichiers Slopes partagés déjà comptés dans cette journée (identifiants d'activité) */
+  sources?: string[]
+  /** Fin de la journée (pour recalculer la durée quand on ajoute un 2e fichier du même jour) */
+  endAt?: number
+}
 
 /** ms : temps cumulé arrêté ; since : début de la période en cours (null = arrêté) */
 export interface BlockTimer { ms: number; since: number | null }

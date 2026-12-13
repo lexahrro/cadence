@@ -1,4 +1,4 @@
-import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import Header from '../components/Header'
 import SessionForm from '../components/SessionForm'
 import { addSession } from '../data/repo'
@@ -19,6 +19,9 @@ export default function LogForm() {
   return (
     <>
       <Header title={TITLE[sport]} back />
+      {sport === 'ski' && (
+        <Link to="/import-ski" className="btn block" style={{ marginBottom: 16 }}><span className="dot ski" />Importer un fichier Slopes</Link>
+      )}
       <SessionForm
         key={sport}
         sport={sport}

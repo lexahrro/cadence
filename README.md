@@ -97,4 +97,10 @@ Cadence crée les séances de ski à l'ouverture de l'accueil (au plus une fois 
 (`externalId` « ski:<date> ») et sans écraser un jour saisi à la main. Plusieurs fichiers d'un même
 jour sont fusionnés. Les données restent hors du dépôt.
 
+Journées suivantes : dans Slopes, **Exporter → Partager → Cadence**. Le manifeste déclare un
+`share_target` (POST multipart) ; `public/share-target.js`, ajouté au service worker, met le fichier
+de côté et ouvre `#/import-ski`, qui lit `Metadata.xml` dans le zip sur l'appareil. Un 2e fichier du
+même jour est ajouté à la séance (identifiants d'activité gardés dans `ski.sources`, pas de double
+comptage). Le même écran permet de choisir un fichier à la main (bouton sur la saisie Ski).
+
 Si le site Balle Jaune change, c'est la partie « Lecture du HTML » de `index.ts` qu'il faut ajuster.

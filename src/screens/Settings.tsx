@@ -24,7 +24,8 @@ export default function Settings() {
     a.href = URL.createObjectURL(blob)
     a.download = `cadence-${todayKey()}.json`
     a.click()
-    URL.revokeObjectURL(a.href)
+    // Révocation différée : sur Android, une révocation immédiate peut annuler le téléchargement.
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000)
   }
 
   const doImport = async (f: File) => {

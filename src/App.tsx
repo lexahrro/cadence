@@ -10,6 +10,7 @@ import Templates from './screens/Templates'
 import TemplateEdit from './screens/TemplateEdit'
 import Settings from './screens/Settings'
 import Tennis from './screens/Tennis'
+import ImportSki from './screens/ImportSki'
 import { ErrorBoundary, GlobalErrors } from './components/ErrorReport'
 import { ConfirmProvider } from './components/Confirm'
 
@@ -32,6 +33,7 @@ export default function App() {
           <Route path="/templates/:id" element={<TemplateEdit />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/tennis" element={<Tennis />} />
+          <Route path="/import-ski" element={<ImportSki />} />
           <Route path="*" element={<Home />} />
         </Routes>
         </ErrorBoundary>
