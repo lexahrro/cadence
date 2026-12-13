@@ -10,7 +10,7 @@ import { parseSlopesFile, takeSharedFiles, type SlopesDay } from '../lib/slopes'
 interface Row { name: string; day?: SlopesDay; id?: string; status: string; error?: boolean }
 
 const LABEL = {
-  added: 'Séance ajoutée',
+  added: 'Nouvelle séance',
   merged: 'Ajoutée à la journée existante',
   duplicate: 'Déjà importée',
 } as const
@@ -25,25 +25,45 @@ export default function ImportSki() {
   const input = useRef<HTMLInputElement>(null)
   const [rows, setRows] = useState<Row[]>([])
   const [busy, setBusy] = useState(false)
+  const [summary, setSummary] = useState('')
   const started = useRef(false)
 
   const run = async (files: File[]) => {
     setBusy(true)
+    setSummary('')
     const out: Row[] = []
+    const days: SlopesDay[] = []
+    let errors = 0
     for (const f of files) {
       try {
-        const day = await parseSlopesFile(f)
-        let r = await saveSlopesDay(day)
-        if (r.result === 'conflict') {
-          const ok = await ask(`Une séance de ski existe déjà le ${formatLong(day.date).toLowerCase()}. La remplacer par ce fichier Slopes ?`, 'Remplacer', 'Garder l’existante')
-          r = ok ? await saveSlopesDay(day, true) : r
-        }
-        out.push({ name: f.name, day, id: r.id, status: r.result === 'conflict' ? 'Séance existante gardée' : LABEL[r.result] })
+        const r = await parseSlopesFile(f)
+        days.push(...r.days)
+        errors += r.errors
       } catch (e) {
         out.push({ name: f.name, status: (e as Error).message, error: true })
       }
+    }
+    const fresh = new Set<string>()
+    for (const day of days.sort((x, y) => x.start - y.start)) {
+      let r = await saveSlopesDay(day)
+      if (r.result === 'conflict') {
+        const ok = await ask(`Une séance de ski saisie à la main existe déjà le ${formatLong(day.date).toLowerCase()}. La remplacer par la journée Slopes ?`, 'Remplacer', 'Garder l’existante')
+        r = ok ? await saveSlopesDay(day, true) : r
+      }
+      if (r.result !== 'duplicate') fresh.add(day.date)
+      if (r.result !== 'duplicate') out.push({ name: day.id, day, id: r.id, status: r.result === 'conflict' ? 'Séance existante gardée' : LABEL[r.result] })
       setRows([...out])
     }
+    const parts: string[] = []
+    const dates = new Set(days.map((d) => d.date)).size
+    const known = dates - fresh.size
+    if (dates > 1 || known) parts.push(`${dates} journée${dates > 1 ? 's' : ''} de ski reçue${dates > 1 ? 's' : ''}`)
+    if (known) parts.push(`${known} déjà dans Cadence`)
+    if (dates && !fresh.size) parts.push('rien de nouveau')
+    else if (dates > 1) parts.push(`${fresh.size} ajoutée${fresh.size > 1 ? 's' : ''}`)
+    if (errors) parts.push(`${errors} fichier${errors > 1 ? 's' : ''} illisible${errors > 1 ? 's' : ''}`)
+    setSummary(parts.join(' · '))
+    setRows([...out])
     setBusy(false)
   }
 
@@ -63,6 +83,7 @@ export default function ImportSki() {
       <Header title="Importer de Slopes" back />
       {shareProblem && !rows.length && <div className="card small" style={{ color: 'var(--danger)' }}>{shareProblem}</div>}
       {busy && !rows.length && <div className="empty">Lecture du fichier…</div>}
+      {summary && <div className="card small" style={{ marginBottom: 10 }}>{summary}</div>}
 
       {rows.map((r, i) => (
         <div className="card" key={i} style={{ marginBottom: 10 }}>
@@ -90,9 +111,9 @@ export default function ImportSki() {
       <button className="btn block" style={{ marginTop: 6 }} disabled={busy} onClick={() => input.current?.click()}>
         Choisir un fichier Slopes
       </button>
-      <input ref={input} type="file" accept=".slopes,application/zip,application/octet-stream" multiple hidden onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) run(f) }} />
+      <input ref={input} type="file" accept=".slopes,.zip,application/zip,application/octet-stream" multiple hidden onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) run(f) }} />
       <p className="muted small">
-        Dans Slopes, ouvre ta journée, puis Exporter et Partager, et choisis Cadence. Plusieurs fichiers du même jour sont regroupés en une séance.
+        Dans Slopes, exporte tes données puis partage-les vers Cadence (un fichier .slopes ou le zip de l’export complet). Seules les journées nouvelles sont ajoutées ; plusieurs fichiers du même jour forment une seule séance.
       </p>
     </>
   )

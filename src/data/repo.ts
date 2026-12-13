@@ -36,12 +36,15 @@ export type SlopesResult = 'added' | 'merged' | 'duplicate' | 'conflict'
 /**
  * Enregistre une journée Slopes partagée : crée la séance de ski du jour, ou y ajoute le fichier
  * si la journée vient déjà de Slopes (plusieurs enregistrements le même jour). Un fichier déjà
- * compté est ignoré. Si la séance du jour a été saisie à la main ou importée de l'historique
- * (sans détail des fichiers), renvoie 'conflict' sauf si replace : elle est alors remplacée.
+ * compté est ignoré, de même qu'un jour déjà importé de l'historique (SKI_CSV). Si la séance du
+ * jour a été saisie à la main, renvoie 'conflict' sauf si replace : elle est alors remplacée.
  */
 export async function saveSlopesDay(d: SlopesDay, replace = false): Promise<{ result: SlopesResult; id?: string }> {
   return db.transaction('rw', db.sessions, async () => {
-    const day = (await db.sessions.where('date').equals(d.date).toArray()).filter((s) => s.sport === 'ski' && s.deletedAt === null)
+    const all = (await db.sessions.where('date').equals(d.date).toArray()).filter((s) => s.sport === 'ski')
+    const day = all.filter((s) => s.deletedAt === null)
+    // Journée importée puis supprimée : on ne la refait pas apparaître à chaque export complet.
+    if (!day.length && !replace && all.some((s) => s.externalId === `ski:${d.date}`)) return { result: 'duplicate' }
     const cur = day.find((s) => s.ski?.sources?.length) ?? day[0]
     const durationMin = (start: number, end: number) => Math.max(1, Math.round((end - start) / 60000))
     if (cur?.ski?.sources?.length && !replace) {
@@ -64,7 +67,7 @@ export async function saveSlopesDay(d: SlopesDay, replace = false): Promise<{ re
       })
       return { result: 'merged', id: cur.id }
     }
-    if (cur && !replace) return { result: 'conflict', id: cur.id }
+    if (cur && !replace) return { result: cur.externalId === `ski:${d.date}` ? 'duplicate' : 'conflict', id: cur.id }
     const data = {
       sport: 'ski' as const,
       status: 'done' as const,
