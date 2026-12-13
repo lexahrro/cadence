@@ -1,16 +1,16 @@
 import { useState } from 'react'
-import type { Session } from '../data/types'
+import type { Session, SkiStats } from '../data/types'
 import { todayKey } from '../lib/dates'
-import { durationToInput, formatNum, formatPace, parseDuration, parseNum } from '../lib/format'
+import { durationToInput, formatNum, formatPace, parseDuration, parseHoursMin, parseNum } from '../lib/format'
 
-export interface FormValues { date: string; durationMin: number | null; distanceKm: number | null; note: string; startedAt?: number | null }
+export interface FormValues { date: string; durationMin: number | null; distanceKm: number | null; note: string; startedAt?: number | null; ski?: SkiStats }
 
 /**
- * Formulaire course / tennis (création et modification), et muscu saisie après coup
+ * Formulaire course / tennis / ski (création et modification), et muscu saisie après coup
  * (date, heure, durée, note : sans exercices).
  */
 export default function SessionForm({ sport, initial, initialDate, submitLabel, onSubmit }: {
-  sport: 'run' | 'tennis' | 'workout'
+  sport: 'run' | 'tennis' | 'workout' | 'ski'
   initial?: Session
   /** Date proposée à la création (ex. jour choisi dans le calendrier) */
   initialDate?: string
@@ -22,14 +22,23 @@ export default function SessionForm({ sport, initial, initialDate, submitLabel, 
   const [duration, setDuration] = useState(durationToInput(initial?.durationMin ?? null))
   const [distance, setDistance] = useState(initial?.distanceKm != null ? formatNum(initial.distanceKm) : '')
   const [note, setNote] = useState(initial?.note ?? '')
+  const sk = initial?.ski
+  const [resort, setResort] = useState(sk?.resort ?? '')
+  const [runs, setRuns] = useState(sk?.runs != null ? String(sk.runs) : '')
+  const [vertical, setVertical] = useState(sk?.verticalM != null ? String(sk.verticalM) : '')
+  const [topSpeed, setTopSpeed] = useState(sk?.topSpeedKmh != null ? formatNum(sk.topSpeedKmh) : '')
 
-  const durationMin = parseDuration(duration)
+  const durationMin = sport === 'run' ? parseDuration(duration) : parseHoursMin(duration)
   const distanceKm = parseNum(distance)
   const valid = !!date && (sport !== 'run' || (distanceKm != null && distanceKm > 0 && durationMin != null && durationMin > 0))
 
   const submit = () => {
-    const v: FormValues = { date, durationMin, distanceKm: sport === 'run' ? distanceKm : null, note: note.trim() }
+    const v: FormValues = { date, durationMin, distanceKm: sport === 'run' || sport === 'ski' ? distanceKm : null, note: note.trim() }
     if (sport === 'workout') v.startedAt = startOf(date, time)
+    if (sport === 'ski') {
+      const int = (x: string) => { const n = parseNum(x); return n == null ? null : Math.round(n) }
+      v.ski = { resort: resort.trim(), runs: int(runs), verticalM: int(vertical), topSpeedKmh: parseNum(topSpeed) }
+    }
     onSubmit(v)
   }
 
@@ -71,6 +80,35 @@ export default function SessionForm({ sport, initial, initialDate, submitLabel, 
         </label>
       )}
 
+      {sport === 'ski' && (
+        <>
+          <label className="field" style={{ marginTop: 14 }}>
+            <span>Station</span>
+            <input className="input" placeholder="Paradiski" value={resort} onChange={(e) => setResort(e.target.value)} />
+          </label>
+          <div className="grid2" style={{ marginTop: 14 }}>
+            <label className="field">
+              <span>Descentes</span>
+              <input className="input num" inputMode="numeric" placeholder="15" value={runs} onChange={(e) => setRuns(e.target.value)} />
+            </label>
+            <label className="field">
+              <span>Dénivelé (m)</span>
+              <input className="input num" inputMode="numeric" placeholder="6000" value={vertical} onChange={(e) => setVertical(e.target.value)} />
+            </label>
+          </div>
+          <div className="grid2" style={{ marginTop: 14 }}>
+            <label className="field">
+              <span>Distance (km)</span>
+              <input className="input num" inputMode="decimal" placeholder="35" value={distance} onChange={(e) => setDistance(e.target.value)} />
+            </label>
+            <label className="field">
+              <span>Vitesse max (km/h)</span>
+              <input className="input num" inputMode="decimal" placeholder="85" value={topSpeed} onChange={(e) => setTopSpeed(e.target.value)} />
+            </label>
+          </div>
+        </>
+      )}
+
       {sport === 'run' && (
         <div className="computed">
           <span className="muted">Allure</span>
@@ -79,8 +117,8 @@ export default function SessionForm({ sport, initial, initialDate, submitLabel, 
       )}
 
       <label className="field" style={{ marginTop: 14 }}>
-        <span>{sport === 'tennis' ? 'Ressenti' : 'Note'}</span>
-        <textarea className="input" placeholder={sport === 'tennis' ? 'Comment ça s’est passé…' : sport === 'workout' ? 'Ce que tu as travaillé…' : 'Parcours, sensations…'} value={note} onChange={(e) => setNote(e.target.value)} />
+        <span>{sport === 'tennis' || sport === 'ski' ? 'Ressenti' : 'Note'}</span>
+        <textarea className="input" placeholder={sport === 'tennis' || sport === 'ski' ? 'Comment ça s’est passé…' : sport === 'workout' ? 'Ce que tu as travaillé…' : 'Parcours, sensations…'} value={note} onChange={(e) => setNote(e.target.value)} />
       </label>
 
       <button className="btn primary block" style={{ marginTop: 20 }} disabled={!valid}>{submitLabel}</button>

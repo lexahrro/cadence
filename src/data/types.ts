@@ -1,4 +1,7 @@
-export type Sport = 'workout' | 'run' | 'tennis'
+export type Sport = 'workout' | 'run' | 'tennis' | 'ski'
+
+/** Ordre d'affichage des sports (stats, calendrier, accueil) */
+export const SPORTS: Sport[] = ['workout', 'run', 'tennis', 'ski']
 
 /**
  * Champs communs à tous les enregistrements, pensés pour la synchro v2 :
@@ -22,8 +25,10 @@ export interface Session extends SyncFields {
   startedAt: number | null
   durationMin: number | null
   note: string
-  /** Course */
+  /** Course, ski (distance descendue) */
   distanceKm: number | null
+  /** Ski : résumé de la journée. Optionnel, ignoré par une ancienne version de l'app. */
+  ski?: SkiStats
   /** Muscu : modèle d'origine */
   templateId: string | null
   /**
@@ -42,6 +47,9 @@ export interface Session extends SyncFields {
    */
   externalId?: string
 }
+
+/** Ski : station, nombre de descentes, dénivelé descendu (m), vitesse max (km/h) */
+export interface SkiStats { resort: string; runs: number | null; verticalM: number | null; topSpeedKmh: number | null }
 
 /** ms : temps cumulé arrêté ; since : début de la période en cours (null = arrêté) */
 export interface BlockTimer { ms: number; since: number | null }
@@ -80,6 +88,7 @@ export const SPORT_LABEL: Record<Sport, string> = {
   workout: 'Muscu',
   run: 'Course',
   tennis: 'Tennis',
+  ski: 'Ski',
 }
 
 /** "Tractions + Dips · Squat" */

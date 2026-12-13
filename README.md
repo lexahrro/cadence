@@ -1,6 +1,6 @@
 # Cadence
 
-Suivi sportif personnel : muscu (saisie série par série pendant la séance), course et tennis.
+Suivi sportif personnel : muscu (saisie série par série pendant la séance), course, tennis et ski.
 PWA installable, fonctionne hors ligne, données stockées sur l'appareil (IndexedDB).
 
 ## Développement
@@ -86,5 +86,15 @@ Mise en place (une fois) :
 Sans CLI : tableau de bord Supabase → **Edge Functions → Deploy a new function → Via Editor**,
 nom `ballejaune-slots`, coller `index.ts`, puis désactiver **Verify JWT** dans les détails de la fonction
 et ajouter les 4 secrets dans **Edge Functions → Secrets**.
+
+## Ski (import Slopes)
+
+Slopes n'a pas d'API publique. L'historique est importé une fois : chaque journée de l'export Slopes
+(fichiers `.slopes`, des zip contenant `Metadata.xml`) est résumée en une ligne
+`AAAA-MM-JJ,HH:MM,durée min,descentes,dénivelé m,distance km,vitesse max km/h,Station`
+(lignes séparées par « ; ») dans le secret `SKI_CSV` du relais. L'action `?action=ski` la renvoie, et
+Cadence crée les séances de ski à l'ouverture de l'accueil (au plus une fois par jour), sans doublon
+(`externalId` « ski:<date> ») et sans écraser un jour saisi à la main. Plusieurs fichiers d'un même
+jour sont fusionnés. Les données restent hors du dépôt.
 
 Si le site Balle Jaune change, c'est la partie « Lecture du HTML » de `index.ts` qu'il faut ajuster.

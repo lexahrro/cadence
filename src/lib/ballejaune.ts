@@ -243,3 +243,48 @@ export async function importTennisExtra(force = false): Promise<number> {
   localStorage.setItem(TX_IMPORT_AT_KEY, String(Date.now()))
   return added
 }
+
+// ---------- Import des journées de ski (export Slopes) ----------
+
+export interface SkiDay { date: string; time: string; durationMin: number; runs: number; verticalM: number; distanceKm: number; topSpeedKmh: number; resort: string }
+const SKI_IMPORT_AT_KEY = 'cadence.ski.importAt'
+
+/**
+ * Ajoute à Cadence les journées de ski listées dans le secret SKI_CSV du relais (résumés calculés
+ * depuis l'export Slopes, une ligne par jour). Ignore un jour déjà importé (même supprimé depuis)
+ * ou un jour où une séance de ski a été saisie à la main. Au plus une fois par jour.
+ */
+export async function importSki(force = false): Promise<number> {
+  const { url, key } = getBjConfig()
+  if (!url || !key) return 0
+  const last = Number(localStorage.getItem(SKI_IMPORT_AT_KEY) ?? 0)
+  if (!force && Date.now() - last < 24 * 3600000) return 0
+  const { addSession, skiSessionsAll } = await import('../data/repo')
+  const data = await relay({ action: 'ski' }, {}, 20000)
+  const list: SkiDay[] = data.sessions ?? []
+  const existing = await skiSessionsAll()
+  const imported = new Set(existing.map((s) => s.externalId).filter(Boolean))
+  const manualDays = new Set(existing.filter((s) => !s.externalId && s.deletedAt === null).map((s) => s.date))
+  let added = 0
+  for (const d of list.sort((a, b) => a.date.localeCompare(b.date))) {
+    const ext = `ski:${d.date}`
+    if (imported.has(ext) || manualDays.has(d.date)) continue
+    const [y, m, dd] = d.date.split('-').map(Number)
+    const [hh, mm] = d.time.split(':').map(Number)
+    await addSession({
+      sport: 'ski',
+      status: 'done',
+      date: d.date,
+      startedAt: new Date(y, m - 1, dd, hh, mm).getTime(),
+      durationMin: d.durationMin,
+      distanceKm: d.distanceKm,
+      ski: { resort: d.resort, runs: d.runs, verticalM: d.verticalM, topSpeedKmh: d.topSpeedKmh },
+      note: 'Importé de Slopes',
+      externalId: ext,
+    })
+    imported.add(ext)
+    added++
+  }
+  localStorage.setItem(SKI_IMPORT_AT_KEY, String(Date.now()))
+  return added
+}

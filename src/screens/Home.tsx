@@ -6,12 +6,11 @@ import SessionItem from '../components/SessionItem'
 import Sheet from '../components/Sheet'
 import { sessionTitle, useActiveWorkout, useExercises, useSessions, useSetCounts, useTemplates } from '../data/hooks'
 import { startWorkout } from '../data/repo'
-import { describeBlocks, SPORT_LABEL, type Sport, type Template } from '../data/types'
+import { describeBlocks, SPORT_LABEL, SPORTS, type Template } from '../data/types'
 import { addDays, dayKey, formatLong, startOfWeek, todayKey } from '../lib/dates'
 import { guard } from '../lib/guard'
-import { importTennisExtra, importWellpass } from '../lib/ballejaune'
+import { importSki, importTennisExtra, importWellpass } from '../lib/ballejaune'
 
-const SPORTS: Sport[] = ['workout', 'run', 'tennis']
 
 export default function Home() {
   const nav = useNavigate()
@@ -30,6 +29,10 @@ export default function Home() {
     // Séances de tennis d'autres clubs (secret TENNIS_CSV du relais).
     importTennisExtra()
       .then((n) => n > 0 && setImportMsg(`${n} séance${n > 1 ? 's' : ''} de tennis importée${n > 1 ? 's' : ''}.`))
+      .catch(() => {})
+    // Journées de ski exportées de Slopes (secret SKI_CSV du relais).
+    importSki()
+      .then((n) => n > 0 && setImportMsg(`${n} journée${n > 1 ? 's' : ''} de ski importée${n > 1 ? 's' : ''} depuis Slopes.`))
       .catch(() => {})
   }, [])
   const exercises = useExercises()
@@ -69,10 +72,11 @@ export default function Home() {
       <div className="quick">
         <Link to="/log/run" className="btn"><span className="dot run" />Course</Link>
         <Link to="/tennis" className="btn"><span className="dot tennis" />Tennis</Link>
+        <Link to="/log/ski" className="btn"><span className="dot ski" />Ski</Link>
       </div>
 
       <h2 className="section">Cette semaine</h2>
-      <div className="kpis">
+      <div className="kpis four">
         {SPORTS.map((sp) => (
           <div className="kpi" key={sp}>
             <div className="v">{week.filter((s) => s.sport === sp).length}</div>

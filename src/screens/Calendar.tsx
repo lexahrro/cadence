@@ -4,11 +4,10 @@ import Header from '../components/Header'
 import SessionItem from '../components/SessionItem'
 import Sheet from '../components/Sheet'
 import { sessionTitle, useSessions, useSetCounts, useTemplates } from '../data/hooks'
-import { SPORT_LABEL, type Session, type Sport } from '../data/types'
+import { SPORT_LABEL, SPORTS, type Session } from '../data/types'
 import { addDays, addMonths, dayKey, formatLong, formatMonth, monthKey, parseKey, startOfWeek, todayKey } from '../lib/dates'
 
 const DOW = ['L', 'M', 'M', 'J', 'V', 'S', 'D']
-const SPORTS: Sport[] = ['workout', 'run', 'tennis']
 const isDay = (k: string | null): k is string => !!k && /^\d{4}-\d{2}-\d{2}$/.test(k)
 
 export default function Calendar() {
