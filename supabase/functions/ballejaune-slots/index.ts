@@ -383,6 +383,25 @@ function tennisExtra() {
   return { status: 200, body: { sessions } }
 }
 
+// Journées de ski (résumés de l'export Slopes, pas d'API) : secret SKI_CSV, une entrée par ligne
+// ou séparée par « ; » : « AAAA-MM-JJ,HH:MM,durée min,descentes,dénivelé m,distance km,vitesse max km/h,Station ».
+function ski() {
+  const raw = Deno.env.get('SKI_CSV') ?? ''
+  const n = '(\\d+(?:\\.\\d+)?)'
+  const re = new RegExp(`(\\d{4}-\\d{2}-\\d{2})[\\s,T]+(\\d{1,2}:\\d{2})${`[\\s,]+${n}`.repeat(5)}[\\s,]+"?([^;\\n\\r"]*)"?`, 'g')
+  const sessions = [...raw.matchAll(re)].map((m) => ({
+    date: m[1],
+    time: m[2].padStart(5, '0'),
+    durationMin: Number(m[3]),
+    runs: Number(m[4]),
+    verticalM: Number(m[5]),
+    distanceKm: Number(m[6]),
+    topSpeedKmh: Number(m[7]),
+    resort: m[8].trim(),
+  }))
+  return { status: 200, body: { sessions } }
+}
+
 async function cancel(body: Record<string, unknown>) {
   const id = String(int(body.id, 1, 1e12))
   // Sécurité : n'annule qu'une réservation à venir de ma liste.
@@ -429,6 +448,7 @@ Deno.serve(async (req) => {
     else if (action === 'history') r = await history()
     else if (action === 'wellpass') r = wellpass()
     else if (action === 'tennis-extra') r = tennisExtra()
+    else if (action === 'ski') r = ski()
     else if (action === 'cancel' && req.method === 'POST') r = await cancel(await req.json().catch(() => ({})))
     else return json({ error: 'Action inconnue' }, 400)
     return json(r.body, r.status)

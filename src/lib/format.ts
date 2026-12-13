@@ -41,6 +41,12 @@ export function parseDuration(v: string): number | null {
   return null
 }
 
+/** Durée saisie en minutes ou "h:mm" (tennis, ski, muscu) → minutes. "h:mm:ss" reste accepté. */
+export function parseHoursMin(v: string): number | null {
+  const m = v.trim().match(/^(\d+)[:hH](\d{1,2})$/)
+  return m ? Number(m[1]) * 60 + Number(m[2]) : parseDuration(v)
+}
+
 export function durationToInput(min: number | null) {
   if (min == null) return ''
   const total = Math.round(min * 60)
@@ -56,3 +62,6 @@ export function formatLoad(weight: number, bodyweight?: boolean) {
   if (!bodyweight) return `${formatNum(weight)} kg`
   return weight ? `PDC +${formatNum(weight)} kg` : 'PDC'
 }
+
+/** Dénivelé : "6 816 m" (espace fine insécable des milliers) */
+export const formatVertical = (m: number) => `${Math.round(m).toLocaleString('fr-FR')} m`

@@ -1,11 +1,10 @@
 import { useState } from 'react'
 import Header from '../components/Header'
 import { useSessions } from '../data/hooks'
-import { SPORT_LABEL, type Session, type Sport } from '../data/types'
+import { SPORT_LABEL, SPORTS, type Session } from '../data/types'
 import { addDays, addMonths, dayKey, formatMonthShort, isoWeek, startOfWeek } from '../lib/dates'
 import { formatNum } from '../lib/format'
 
-const SPORTS: Sport[] = ['workout', 'run', 'tennis']
 type Mode = 'week' | 'month'
 
 interface Bucket { label: string; from: string; to: string }
@@ -39,6 +38,7 @@ export default function Stats() {
   const max = Math.max(1, ...series.map((c) => c.reduce((a, b) => a + b, 0)))
   const km = curList.filter((s) => s.sport === 'run').reduce((a, s) => a + (s.distanceKm ?? 0), 0)
   const diff = curList.length - prevList.length
+  const vert = curList.reduce((a, s) => a + (s.sport === 'ski' ? s.ski?.verticalM ?? 0 : 0), 0)
 
   return (
     <>
@@ -64,7 +64,7 @@ export default function Stats() {
         </div>
       </div>
 
-      <div className="kpis" style={{ marginTop: 10 }}>
+      <div className="kpis four" style={{ marginTop: 10 }}>
         {SPORTS.map((sp) => (
           <div className="kpi" key={sp}>
             <div className="v">{curList.filter((s) => s.sport === sp).length}</div>
@@ -73,6 +73,7 @@ export default function Stats() {
         ))}
       </div>
       {km > 0 && <div className="muted small num" style={{ marginTop: 8 }}>{formatNum(Math.round(km * 10) / 10)} km courus {mode === 'week' ? 'cette semaine' : 'ce mois-ci'}</div>}
+      {vert > 0 && <div className="muted small num" style={{ marginTop: 4 }}>{Math.round(vert).toLocaleString('fr-FR')} m de dénivelé skié {mode === 'week' ? 'cette semaine' : 'ce mois-ci'}</div>}
 
       <h2 className="section">{mode === 'week' ? '8 dernières semaines' : '6 derniers mois'}</h2>
       <div className="card">
@@ -98,7 +99,7 @@ export default function Stats() {
       </div>
 
       <h2 className="section">Total</h2>
-      <div className="kpis">
+      <div className="kpis four">
         {SPORTS.map((sp) => (
           <div className="kpi" key={sp}>
             <div className="v">{sessions.filter((s) => s.sport === sp).length}</div>

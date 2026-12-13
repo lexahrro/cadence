@@ -11,7 +11,7 @@ import { deleteSession, deleteSet, deleteSets, saveTemplate, setsOfSession, upda
 import { blockKey, blockLabel, describeBlocks, flatIds, SPORT_LABEL, type Block, type Exercise, type Session, type WorkoutSet } from '../data/types'
 import { RoundLine, toRounds } from '../components/SupersetBlock'
 import { formatLong } from '../lib/dates'
-import { durationToInput, formatDuration, formatNum, parseDuration } from '../lib/format'
+import { durationToInput, formatDuration, formatNum, formatVertical, parseHoursMin } from '../lib/format'
 import { guard } from '../lib/guard'
 import { useConfirm } from '../components/Confirm'
 import BlockClock from '../components/BlockClock'
@@ -36,7 +36,8 @@ export default function SessionView() {
   if (session.sport !== 'workout') {
     return (
       <>
-        <Header title={SPORT_LABEL[session.sport]} sub={formatLong(session.date)} back />
+        <Header title={SPORT_LABEL[session.sport] ?? 'Séance'} sub={formatLong(session.date)} back />
+        {session.sport === 'ski' && <SkiKpis s={session} />}
         <SessionForm
           sport={session.sport}
           initial={session}
@@ -54,6 +55,22 @@ export default function SessionView() {
       <WorkoutDetail session={session} />
       <button className="btn danger block" style={{ marginTop: 8 }} onClick={remove}>Supprimer la séance</button>
     </>
+  )
+}
+
+function SkiKpis({ s }: { s: Session }) {
+  const k = s.ski
+  const items: [string, string][] = [
+    ['durée', formatDuration(s.durationMin)],
+    ['descentes', k?.runs != null ? String(k.runs) : '—'],
+    ['dénivelé', k?.verticalM != null ? formatVertical(k.verticalM) : '—'],
+    ['distance', s.distanceKm != null ? `${formatNum(Math.round(s.distanceKm * 10) / 10)} km` : '—'],
+    ['vitesse max', k?.topSpeedKmh != null ? `${formatNum(Math.round(k.topSpeedKmh))} km/h` : '—'],
+  ]
+  return (
+    <div className="kpis" style={{ marginBottom: 14 }}>
+      {items.map(([l, v]) => <div className="kpi" key={l}><div className="v" style={{ fontSize: 20 }}>{v}</div><div className="l">{l}</div></div>)}
+    </div>
   )
 }
 
@@ -76,7 +93,7 @@ function WorkoutDetail({ session }: { session: Session }) {
   const names = new Map(exercises.map((e) => [e.id, e.name]))
   const volume = sets.reduce((a, s) => a + s.reps * s.weight, 0)
 
-  const dirty = date !== session.date || note !== session.note || parseDuration(duration) !== session.durationMin
+  const dirty = date !== session.date || note !== session.note || parseHoursMin(duration) !== session.durationMin
 
   return (
     <>
@@ -123,7 +140,7 @@ function WorkoutDetail({ session }: { session: Session }) {
       <label className="field" style={{ marginTop: 14 }}><span>Note</span><textarea className="input" value={note} onChange={(e) => setNote(e.target.value)} /></label>
       {dirty && (
         <button className="btn primary block" style={{ marginTop: 12 }} onClick={async () => {
-          await updateSession(session.id, { date, note: note.trim(), durationMin: parseDuration(duration) })
+          await updateSession(session.id, { date, note: note.trim(), durationMin: parseHoursMin(duration) })
         }}>Enregistrer les modifications</button>
       )}
 

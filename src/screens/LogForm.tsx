@@ -4,7 +4,7 @@ import SessionForm from '../components/SessionForm'
 import { addSession } from '../data/repo'
 import { guard } from '../lib/guard'
 
-const TITLE = { run: 'Nouvelle course', tennis: 'Tennis', workout: 'Séance de muscu' } as const
+const TITLE = { run: 'Nouvelle course', tennis: 'Tennis', workout: 'Séance de muscu', ski: 'Ski' } as const
 
 /**
  * Saisie manuelle d'une séance. ?date=AAAA-MM-JJ préremplit la date (venue du calendrier) :
@@ -15,7 +15,7 @@ export default function LogForm() {
   const [params] = useSearchParams()
   const nav = useNavigate()
   const date = params.get('date') ?? undefined
-  if (sport !== 'run' && sport !== 'tennis' && sport !== 'workout') return <Navigate to="/" replace />
+  if (sport !== 'run' && sport !== 'tennis' && sport !== 'workout' && sport !== 'ski') return <Navigate to="/" replace />
   return (
     <>
       <Header title={TITLE[sport]} back />
