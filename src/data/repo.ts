@@ -3,6 +3,7 @@
  * updatedAt / deletedAt soient toujours tenus à jour (base de la synchro v2).
  */
 import { db, toBlocks } from './db'
+import type { SlopesDay } from '../lib/slopes'
 import type { Block, BlockTimer, Exercise, Session, Sport, SyncFields, Template, WorkoutSet } from './types'
 import { todayKey } from '../lib/dates'
 
@@ -29,6 +30,58 @@ export const tennisSessionsAll = () => db.sessions.where('sport').equals('tennis
 export const skiSessionsAll = () => db.sessions.where('sport').equals('ski').toArray()
 /** Séances de muscu existantes (supprimées comprises), pour l'import Wellpass sans doublon. */
 export const workoutSessionsAll = () => db.sessions.where('sport').equals('workout').toArray()
+
+export type SlopesResult = 'added' | 'merged' | 'duplicate' | 'conflict'
+
+/**
+ * Enregistre une journée Slopes partagée : crée la séance de ski du jour, ou y ajoute le fichier
+ * si la journée vient déjà de Slopes (plusieurs enregistrements le même jour). Un fichier déjà
+ * compté est ignoré. Si la séance du jour a été saisie à la main ou importée de l'historique
+ * (sans détail des fichiers), renvoie 'conflict' sauf si replace : elle est alors remplacée.
+ */
+export async function saveSlopesDay(d: SlopesDay, replace = false): Promise<{ result: SlopesResult; id?: string }> {
+  return db.transaction('rw', db.sessions, async () => {
+    const day = (await db.sessions.where('date').equals(d.date).toArray()).filter((s) => s.sport === 'ski' && s.deletedAt === null)
+    const cur = day.find((s) => s.ski?.sources?.length) ?? day[0]
+    const durationMin = (start: number, end: number) => Math.max(1, Math.round((end - start) / 60000))
+    if (cur?.ski?.sources?.length && !replace) {
+      if (cur.ski.sources.includes(d.id)) return { result: 'duplicate', id: cur.id }
+      const k = cur.ski
+      const start = Math.min(cur.startedAt ?? d.start, d.start)
+      const end = Math.max(k.endAt ?? d.end, d.end)
+      await updateSession(cur.id, {
+        startedAt: start,
+        durationMin: durationMin(start, end),
+        distanceKm: Math.round(((cur.distanceKm ?? 0) + d.distanceKm) * 10) / 10,
+        ski: {
+          resort: k.resort || d.resort,
+          runs: (k.runs ?? 0) + d.runs,
+          verticalM: (k.verticalM ?? 0) + d.verticalM,
+          topSpeedKmh: Math.max(k.topSpeedKmh ?? 0, d.topSpeedKmh),
+          sources: [...k.sources!, d.id],
+          endAt: end,
+        },
+      })
+      return { result: 'merged', id: cur.id }
+    }
+    if (cur && !replace) return { result: 'conflict', id: cur.id }
+    const data = {
+      sport: 'ski' as const,
+      status: 'done' as const,
+      date: d.date,
+      startedAt: d.start,
+      durationMin: durationMin(d.start, d.end),
+      distanceKm: d.distanceKm,
+      ski: { resort: d.resort, runs: d.runs, verticalM: d.verticalM, topSpeedKmh: d.topSpeedKmh, sources: [d.id], endAt: d.end },
+    }
+    if (cur) {
+      await updateSession(cur.id, data)
+      return { result: 'added', id: cur.id }
+    }
+    const s = await addSession({ ...data, note: 'Importé de Slopes', externalId: `ski:${d.date}` })
+    return { result: 'added', id: s.id }
+  })
+}
 
 export async function addSession(data: Partial<New<Session>> & { sport: Sport }) {
   const s = stamp<Session>({

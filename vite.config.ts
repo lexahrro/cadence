@@ -32,11 +32,24 @@ export default defineConfig({
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
           { src: 'icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
+        // Cadence apparaît dans le menu Partager d'Android (appli installée) : export Slopes → séance de ski.
+        share_target: {
+          action: 'share-target',
+          method: 'POST',
+          enctype: 'multipart/form-data',
+          params: {
+            title: 'title',
+            text: 'text',
+            files: [{ name: 'file', accept: ['.slopes', 'application/zip', 'application/x-zip-compressed', 'application/octet-stream', '*/*'] }],
+          },
+        },
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
         // Seuls les sous-ensembles latins d'Inter sont utiles hors ligne.
         globIgnores: ['**/inter-{cyrillic,greek,vietnamese}*'],
+        // Réception des fichiers partagés (menu Partager d'Android)
+        importScripts: ['share-target.js'],
       },
     }),
   ],
