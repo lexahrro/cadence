@@ -4,6 +4,7 @@
  * - Envoi : tout ce dont updatedAt a bougé depuis le dernier envoi réussi (curseur par compte).
  * - Déclencheurs : démarrage, connexion, modification locale (regroupées 4 s), passage en
  *   arrière-plan, retour du réseau. Pas de hooks Dexie (voir PR 6) : on observe via liveQuery.
+ * - Connexion par e-mail + mot de passe ; les comptes sont créés dans le dashboard Supabase.
  * - Restauration : récupère tout et fusionne, la version la plus récente de chaque élément gagne.
  */
 import { liveQuery } from 'dexie'
@@ -49,8 +50,10 @@ const writeCursor = (uid: string, cursor: number, lastAt: number) =>
 
 function frMessage(e: unknown) {
   const m = (e as Error)?.message ?? String(e)
-  if (/signups not allowed|user not found/i.test(m)) return "Cette adresse n'a pas été invitée."
-  if (/expired|invalid/i.test(m) && /otp|token/i.test(m)) return 'Code invalide ou expiré.'
+  if (/invalid login credentials/i.test(m)) return 'E-mail ou mot de passe incorrect.'
+  if (/email not confirmed/i.test(m)) return 'Compte pas encore confirmé (dashboard Supabase).'
+  if (/should be different/i.test(m)) return "Le nouveau mot de passe doit être différent de l'ancien."
+  if (/password should be at least/i.test(m)) return 'Mot de passe trop court (6 caractères minimum).'
   if (/rate limit|security purposes/i.test(m)) return 'Trop de demandes, réessaie dans quelques minutes.'
   if (/failed to fetch|network|timeout|aborted/i.test(m)) return 'Réseau indisponible, nouvel essai plus tard.'
   return m
@@ -144,18 +147,17 @@ export async function restore(): Promise<number> {
   return n
 }
 
-// ---------- Connexion (code à usage unique reçu par e-mail) ----------
+// ---------- Connexion (e-mail + mot de passe ; comptes créés dans le dashboard, pas d'inscription) ----------
 
-export async function sendCode(email: string) {
+export async function signIn(email: string, password: string) {
   const sb = await client()
-  // shouldCreateUser: false → seules les adresses invitées depuis le dashboard peuvent se connecter.
-  const { error } = await sb.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: false } })
+  const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password })
   if (error) throw new Error(frMessage(error))
 }
 
-export async function verifyCode(email: string, code: string) {
+export async function changePassword(password: string) {
   const sb = await client()
-  const { error } = await sb.auth.verifyOtp({ email: email.trim(), token: code.replace(/\s/g, ''), type: 'email' })
+  const { error } = await sb.auth.updateUser({ password })
   if (error) throw new Error(frMessage(error))
 }
 
