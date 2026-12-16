@@ -7,6 +7,8 @@ import { IconX } from '../components/Icons'
 import { todayKey } from '../lib/dates'
 import { useConfirm } from '../components/Confirm'
 import { getBjConfig, setBjConfig } from '../lib/ballejaune'
+import SyncCard from '../components/SyncCard'
+import { pushNow } from '../data/sync'
 
 export default function Settings() {
   const file = useRef<HTMLInputElement>(null)
@@ -32,6 +34,8 @@ export default function Settings() {
     try {
       await importAll(JSON.parse(await f.text()))
       setMsg('Sauvegarde importée.')
+      // Les éléments importés gardent leur date d'origine : on renvoie tout en ligne.
+      void pushNow(true)
     } catch (e) {
       setMsg(`Import impossible : ${(e as Error).message}`)
     }
@@ -41,10 +45,13 @@ export default function Settings() {
     <>
       <Header title="Réglages" back />
 
-      <h2 className="section">Données</h2>
+      <h2 className="section">Sauvegarde en ligne</h2>
+      <SyncCard />
+
+      <h2 className="section">Fichier</h2>
       <div className="card">
         <p className="muted small" style={{ marginTop: 0 }}>
-          Les données sont stockées uniquement sur cet appareil. Exportez-les régulièrement pour les sauvegarder ou les transférer.
+          Les données sont stockées sur cet appareil. L'export en fichier reste possible pour les transférer ou les garder à part.
         </p>
         <div className="grid2">
           <button className="btn" onClick={doExport}>Exporter</button>
