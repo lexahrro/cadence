@@ -1,4 +1,4 @@
-import { HashRouter, Route, Routes } from 'react-router-dom'
+import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import TabBar from './components/TabBar'
 import Home from './screens/Home'
 import Workout from './screens/Workout'
@@ -13,9 +13,24 @@ import Tennis from './screens/Tennis'
 import ImportSki from './screens/ImportSki'
 import { ErrorBoundary, GlobalErrors } from './components/ErrorReport'
 import { ConfirmProvider } from './components/Confirm'
+import { useSyncExternalStore } from 'react'
+import { getSyncState, isBjOwner, subscribeSync } from './data/sync'
+import Login from './screens/Login'
 
 // HashRouter : fonctionne sur n'importe quel hébergeur statique (GitHub Pages compris) sans réécriture d'URL.
 export default function App() {
+  const sync = useSyncExternalStore(subscribeSync, getSyncState)
+  // Aucun compte sur cet appareil : écran de connexion (attente le temps de vérifier une session existante).
+  if (!sync.owner) {
+    return (
+      <ConfirmProvider>
+        <div className="app">
+          <GlobalErrors />
+          {sync.email === null ? <Login /> : <div className="muted small" style={{ paddingTop: '40vh', textAlign: 'center' }}>Chargement…</div>}
+        </div>
+      </ConfirmProvider>
+    )
+  }
   return (
     <HashRouter>
       <ConfirmProvider>
@@ -32,7 +47,7 @@ export default function App() {
           <Route path="/templates" element={<Templates />} />
           <Route path="/templates/:id" element={<TemplateEdit />} />
           <Route path="/settings" element={<Settings />} />
-          <Route path="/tennis" element={<Tennis />} />
+          <Route path="/tennis" element={isBjOwner() ? <Tennis /> : <Navigate to="/log/tennis" replace />} />
           <Route path="/import-ski" element={<ImportSki />} />
           <Route path="*" element={<Home />} />
         </Routes>

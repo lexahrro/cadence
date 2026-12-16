@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from 'react'
-import { changePassword, getSyncState, pushNow, restore, signIn, signOut, subscribeSync } from '../data/sync'
+import { changePassword, getSyncState, pullNow, pushNow, signIn, signOut, subscribeSync } from '../data/sync'
 import { useConfirm } from './Confirm'
 import { useNow } from '../lib/useNow'
 
@@ -17,8 +17,6 @@ export default function SyncCard() {
   const s = useSyncExternalStore(subscribeSync, getSyncState)
   const now = useNow(30000)
   const ask = useConfirm()
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
   const [newPw, setNewPw] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
@@ -40,23 +38,8 @@ export default function SyncCard() {
   if (!s.email)
     return (
       <div className="card">
-        <p className="muted small" style={{ marginTop: 0 }}>
-          Connecte-toi pour sauvegarder automatiquement tes séances en ligne. Une seule fois par appareil.
-        </p>
-        <form onSubmit={(e) => { e.preventDefault(); void run(() => signIn(email, password)) }}>
-          <label className="field">
-            <span>Adresse e-mail</span>
-            <input className="input" type="email" inputMode="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
-          </label>
-          <label className="field" style={{ marginTop: 10 }}>
-            <span>Mot de passe</span>
-            <input className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-          </label>
-          <button className="btn primary block" style={{ marginTop: 14 }} disabled={busy || !email.includes('@') || !password}>
-            {busy ? 'Connexion…' : 'Se connecter'}
-          </button>
-        </form>
-        {msg && <p className="small" style={{ marginBottom: 0, color: 'var(--danger)' }}>{msg}</p>}
+        <p className="muted small" style={{ marginTop: 0 }}>Session expirée : reconnecte-toi pour reprendre la synchronisation.</p>
+        <LoginForm />
       </div>
     )
 
@@ -64,15 +47,15 @@ export default function SyncCard() {
     <div className="card">
       <p className="small" style={{ marginTop: 0 }}>Connecté : {s.email}</p>
       <p className="muted small">
-        {s.busy ? 'Sauvegarde en cours…' : s.lastAt ? `Dernière sauvegarde : ${ago(s.lastAt, now)}` : 'Pas encore sauvegardé.'}
+        {s.busy ? 'Synchronisation…' : s.lastAt ? `Dernière sauvegarde : ${ago(s.lastAt, now)}` : 'Pas encore sauvegardé.'}
       </p>
       {s.error && <p className="small" style={{ color: 'var(--danger)' }}>{s.error}</p>}
       <div className="grid2">
         <button className="btn" disabled={busy || s.busy} onClick={() => run(() => pushNow())}>Sauvegarder</button>
         <button className="btn" disabled={busy || s.busy} onClick={async () => {
-          if (!(await ask('Récupérer la sauvegarde en ligne ? Pour chaque élément, la version la plus récente est gardée ; rien de plus récent sur ce téléphone ne sera écrasé.', 'Restaurer'))) return
-          await run(async () => setMsg(`${await restore()} éléments récupérés.`))
-        }}>Restaurer</button>
+          if (!(await ask('Tout récupérer depuis la sauvegarde en ligne ? Pour chaque élément, la version la plus récente est gardée ; rien de plus récent sur ce téléphone ne sera écrasé.', 'Tout récupérer'))) return
+          await run(async () => setMsg(`${await pullNow(true)} éléments récupérés.`))
+        }}>Tout récupérer</button>
       </div>
       {newPw === null ? (
         <button className="btn ghost block" disabled={busy} onClick={() => { setNewPw(''); setMsg('') }}>Changer de mot de passe</button>
@@ -92,9 +75,43 @@ export default function SyncCard() {
         </form>
       )}
       <button className="btn ghost block" disabled={busy} onClick={async () => {
-        if (await ask('Se déconnecter ? Les données restent sur ce téléphone, mais ne seront plus sauvegardées.', 'Se déconnecter')) await run(signOut)
+        if (await ask('Se déconnecter ? Tout est envoyé en ligne, puis les données sont effacées de ce téléphone. Tu les retrouveras en te reconnectant.', 'Se déconnecter')) await run(signOut)
       }}>Se déconnecter</button>
       {msg && <p className="small" style={{ marginBottom: 0 }}>{msg}</p>}
     </div>
+  )
+}
+
+/** Formulaire de connexion (écran d'accueil et session expirée). */
+export function LoginForm() {
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+  const submit = async () => {
+    setBusy(true)
+    setMsg('')
+    try {
+      await signIn(email, password)
+    } catch (e) {
+      setMsg((e as Error).message)
+      setBusy(false)
+    }
+  }
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); void submit() }}>
+      <label className="field">
+        <span>Adresse e-mail</span>
+        <input className="input" type="email" inputMode="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
+      </label>
+      <label className="field" style={{ marginTop: 10 }}>
+        <span>Mot de passe</span>
+        <input className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+      </label>
+      <button className="btn primary block" style={{ marginTop: 14 }} disabled={busy || !email.includes('@') || !password}>
+        {busy ? 'Connexion…' : 'Se connecter'}
+      </button>
+      {msg && <p className="small" style={{ marginBottom: 0, color: 'var(--danger)' }}>{msg}</p>}
+    </form>
   )
 }

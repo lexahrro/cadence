@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { isBjOwner } from '../data/sync'
 import { Link, useNavigate } from 'react-router-dom'
 import Header from '../components/Header'
 import { IconGear } from '../components/Icons'
@@ -71,7 +72,7 @@ export default function Home() {
 
       <div className="quick">
         <Link to="/log/run" className="btn"><span className="dot run" />Course</Link>
-        <Link to="/tennis" className="btn"><span className="dot tennis" />Tennis</Link>
+        <Link to={isBjOwner() ? '/tennis' : '/log/tennis'} className="btn"><span className="dot tennis" />Tennis</Link>
         <Link to="/log/ski" className="btn"><span className="dot ski" />Ski</Link>
       </div>
 

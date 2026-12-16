@@ -1,11 +1,15 @@
 /**
- * Sauvegarde en ligne (Supabase). La base locale reste la source principale : l'app marche
- * hors ligne et envoie ses changements dès que possible, à sens unique pour l'instant.
+ * Compte et synchronisation (Supabase). La base locale reste la source principale : l'app marche
+ * hors ligne, envoie ses changements dès que possible et récupère ceux faits sur d'autres appareils.
+ * - Connexion obligatoire (e-mail + mot de passe, comptes créés dans le dashboard Supabase).
+ *   Le téléphone mémorise à quel compte appartiennent ses données (OWNER_KEY) : l'app reste
+ *   utilisable hors ligne même si la session n'a pas pu être rafraîchie.
  * - Envoi : tout ce dont updatedAt a bougé depuis le dernier envoi réussi (curseur par compte).
- * - Déclencheurs : démarrage, connexion, modification locale (regroupées 4 s), passage en
+ *   Déclencheurs : connexion, ouverture, modification locale (regroupées 4 s), passage en
  *   arrière-plan, retour du réseau. Pas de hooks Dexie (voir PR 6) : on observe via liveQuery.
- * - Connexion par e-mail + mot de passe ; les comptes sont créés dans le dashboard Supabase.
- * - Restauration : récupère tout et fusionne, la version la plus récente de chaque élément gagne.
+ * - Récupération : tout ce qui a été reçu par le serveur (synced_at) depuis la dernière fois,
+ *   fusionné en gardant la version la plus récente de chaque élément.
+ * - Déconnexion : envoi de ce qui reste, puis effacement des données du téléphone.
  */
 import { liveQuery } from 'dexie'
 import { db } from './db'
@@ -16,16 +20,26 @@ type Kind = (typeof TABLES)[number]
 const CHUNK = 500
 /** Marge sur le curseur : une écriture en cours pendant l'envoi sera renvoyée la fois suivante. */
 const MARGIN = 10_000
+/** Marge sur la récupération (horloge serveur, transactions en cours) : les doublons sont sans effet. */
+const PULL_MARGIN = 60_000
+const OWNER_KEY = 'cadence.owner'
+
+/** Compte d'Alex : seul à voir Balle Jaune (ses identifiants sont dans le relais). */
+export const BJ_OWNER = '37bad6d8-9db4-43f7-a6a3-0233ec6529ef'
+export const isBjOwner = () => localStorage.getItem('cadence.owner') === BJ_OWNER
 
 export interface SyncState {
-  /** undefined = pas encore vérifié */
+  /** undefined = pas encore vérifié, null = pas de session */
   email?: string | null
+  userId: string | null
+  /** Compte auquel appartiennent les données de ce téléphone (null = personne : écran de connexion) */
+  owner: string | null
   busy: boolean
   lastAt: number | null
   error: string | null
 }
 
-let state: SyncState = { busy: false, lastAt: null, error: null }
+let state: SyncState = { userId: null, owner: localStorage.getItem(OWNER_KEY), busy: false, lastAt: null, error: null }
 const listeners = new Set<() => void>()
 const set = (patch: Partial<SyncState>) => {
   state = { ...state, ...patch }
@@ -37,16 +51,16 @@ export const subscribeSync = (l: () => void) => (listeners.add(l), () => listene
 const client = async () => (await import('../lib/supabase')).supabase
 
 const cursorKey = (uid: string) => `cadence.sync.${uid}`
-function readCursor(uid: string): { cursor: number; lastAt: number | null } {
+function readCursor(uid: string): { cursor: number; lastAt: number | null; pulledAt: string | null } {
   try {
     const c = JSON.parse(localStorage.getItem(cursorKey(uid)) ?? '{}')
-    return { cursor: Number(c.cursor) || 0, lastAt: c.lastAt ?? null }
+    return { cursor: Number(c.cursor) || 0, lastAt: c.lastAt ?? null, pulledAt: c.pulledAt ?? null }
   } catch {
-    return { cursor: 0, lastAt: null }
+    return { cursor: 0, lastAt: null, pulledAt: null }
   }
 }
-const writeCursor = (uid: string, cursor: number, lastAt: number) =>
-  localStorage.setItem(cursorKey(uid), JSON.stringify({ cursor, lastAt }))
+const writeCursor = (uid: string, patch: Partial<ReturnType<typeof readCursor>>) =>
+  localStorage.setItem(cursorKey(uid), JSON.stringify({ ...readCursor(uid), ...patch }))
 
 function frMessage(e: unknown) {
   const m = (e as Error)?.message ?? String(e)
@@ -69,6 +83,7 @@ async function currentUser() {
 
 let running: Promise<void> | null = null
 let again = false
+let fullPending = false
 
 /** Envoie les changements. full = tout renvoyer (après un import de fichier, par ex.). */
 export function pushNow(full = false): Promise<void> {
@@ -87,12 +102,11 @@ export function pushNow(full = false): Promise<void> {
   fullPending = false
   return running
 }
-let fullPending = false
 
 async function doPush(full: boolean) {
   if (!navigator.onLine) return
   const user = await currentUser().catch(() => null)
-  if (!user) return
+  if (!user || user.id !== state.owner) return
   const sb = await client()
   const start = Date.now()
   const since = full ? 0 : readCursor(user.id).cursor
@@ -114,45 +128,98 @@ async function doPush(full: boolean) {
         if (error) throw error
       }
     }
-    writeCursor(user.id, Math.max(0, start - MARGIN), Date.now())
-    set({ busy: false, lastAt: Date.now(), error: null })
+    const now = Date.now()
+    writeCursor(user.id, { cursor: Math.max(0, start - MARGIN), lastAt: now })
+    set({ busy: false, lastAt: now, error: null })
   } catch (e) {
     set({ busy: false, error: frMessage(e) })
   }
 }
 
-// ---------- Restauration ----------
+/** Y a-t-il des modifications locales pas encore envoyées ? */
+async function hasUnsent(uid: string) {
+  const { cursor } = readCursor(uid)
+  for (const kind of TABLES) {
+    if ((await (db[kind] as any).where('updatedAt').above(cursor + MARGIN).count()) > 0) return true
+  }
+  return false
+}
 
-/** Récupère toute la sauvegarde en ligne et la fusionne dans la base locale. Renvoie le nombre d'éléments reçus. */
-export async function restore(): Promise<number> {
+// ---------- Récupération ----------
+
+let pulling: Promise<number> | null = null
+
+/** Récupère ce qui a changé en ligne (tout si full) et le fusionne. Renvoie le nombre d'éléments reçus. */
+export function pullNow(full = false): Promise<number> {
+  return (pulling ??= doPull(full).finally(() => (pulling = null)))
+}
+
+async function doPull(full: boolean): Promise<number> {
   const user = await currentUser()
-  if (!user) throw new Error('Non connecté.')
+  if (!user || user.id !== state.owner) return 0
   const sb = await client()
+  const since = full ? null : readCursor(user.id).pulledAt
   const out: Record<Kind, unknown[]> = { sessions: [], exercises: [], sets: [], templates: [] }
   let n = 0
+  let max = since
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await sb
-      .from('records')
-      .select('kind, data')
-      .eq('user_id', user.id)
-      .order('kind')
-      .order('id')
-      .range(from, from + 999)
+    let q = sb.from('records').select('kind, data, synced_at').eq('user_id', user.id)
+    if (since) q = q.gt('synced_at', since)
+    const { data, error } = await q.order('synced_at').order('kind').order('id').range(from, from + 999)
     if (error) throw new Error(frMessage(error))
-    for (const r of data ?? []) out[r.kind as Kind]?.push(r.data)
+    for (const r of data ?? []) {
+      out[r.kind as Kind]?.push(r.data)
+      if (!max || r.synced_at > max) max = r.synced_at
+    }
     n += data?.length ?? 0
     if (!data || data.length < 1000) break
   }
-  await importAll({ app: 'cadence', version: 2, exportedAt: new Date().toISOString(), ...out } as Parameters<typeof importAll>[0])
+  if (n) await importAll({ app: 'cadence', version: 2, exportedAt: new Date().toISOString(), ...out } as Parameters<typeof importAll>[0])
+  if (max) writeCursor(user.id, { pulledAt: new Date(new Date(max).getTime() - PULL_MARGIN).toISOString() })
   return n
 }
 
-// ---------- Connexion (e-mail + mot de passe ; comptes créés dans le dashboard, pas d'inscription) ----------
+/** Ouverture / connexion : récupère puis envoie. Erreurs affichées dans Réglages, sans bloquer. */
+async function syncAll() {
+  if (!navigator.onLine) return
+  try {
+    await pullNow()
+  } catch (e) {
+    set({ error: frMessage(e) })
+  }
+  await pushNow()
+}
+
+// ---------- Compte ----------
+
+async function wipeLocal() {
+  await db.transaction('rw', [db.sessions, db.exercises, db.sets, db.templates], async () => {
+    await Promise.all(TABLES.map((t) => db[t].clear()))
+  })
+  // Réglages propres au compte (Balle Jaune, curseurs…). La session Supabase est gérée par signOut.
+  for (const k of Object.keys(localStorage)) if (k.startsWith('cadence.') && k !== 'cadence.auth') localStorage.removeItem(k)
+}
+
+/** Le téléphone passe au compte uid (données locales adoptées si personne, effacées si un autre compte). */
+async function adopt(uid: string) {
+  if (state.owner === uid) return
+  if (state.owner) await wipeLocal()
+  localStorage.setItem(OWNER_KEY, uid)
+  set({ owner: uid })
+}
 
 export async function signIn(email: string, password: string) {
   const sb = await client()
-  const { error } = await sb.auth.signInWithPassword({ email: email.trim(), password })
+  const { data, error } = await sb.auth.signInWithPassword({ email: email.trim(), password })
   if (error) throw new Error(frMessage(error))
+  await adopt(data.user.id)
+  // Téléphone vide (nouvel appareil) : rien à envoyer, inutile de renvoyer ce qu'on va récupérer.
+  const empty = (await Promise.all(TABLES.map((t) => db[t].count()))).every((c) => c === 0)
+  if (empty) writeCursor(data.user.id, { cursor: Date.now() - MARGIN })
+  set({ email: data.user.email ?? null, userId: data.user.id, lastAt: readCursor(data.user.id).lastAt, error: null })
+  // Nouvel appareil : on récupère tout. L'écran de connexion s'efface tout de suite, les séances
+  // apparaissent au fur et à mesure.
+  void syncAll()
 }
 
 export async function changePassword(password: string) {
@@ -161,9 +228,18 @@ export async function changePassword(password: string) {
   if (error) throw new Error(frMessage(error))
 }
 
+/** Envoie ce qui reste puis efface les données du téléphone. Refuse si l'envoi échoue. */
 export async function signOut() {
+  const uid = state.owner
+  if (uid && state.userId === uid) {
+    if (!navigator.onLine) throw new Error('Hors ligne : reconnecte-toi au réseau pour ne rien perdre avant de te déconnecter.')
+    await pushNow()
+    if (state.error || (await hasUnsent(uid))) throw new Error(`Envoi impossible (${state.error ?? 'données en attente'}). Déconnexion annulée.`)
+  }
+  await wipeLocal()
+  set({ owner: null, lastAt: null, error: null })
   const sb = await client()
-  await sb.auth.signOut()
+  await sb.auth.signOut().catch(() => {})
 }
 
 // ---------- Démarrage ----------
@@ -178,9 +254,14 @@ export function startAutoSync() {
       const sb = await client()
       sb.auth.onAuthStateChange((event, session) => {
         const user = session?.user ?? null
-        set({ email: user?.email ?? null, lastAt: user ? readCursor(user.id).lastAt : null, error: null })
+        set({ email: user?.email ?? null, userId: user?.id ?? null, lastAt: user ? readCursor(user.id).lastAt : null })
         // Appel différé : supabase-js déconseille d'attendre une requête dans ce rappel.
-        if (user && (event === 'SIGNED_IN' || event === 'INITIAL_SESSION')) setTimeout(() => void pushNow(), 0)
+        if (user && event === 'INITIAL_SESSION')
+          setTimeout(async () => {
+            // Session ouverte avant la connexion obligatoire : le téléphone adopte ce compte.
+            if (!state.owner) await adopt(user.id)
+            if (state.owner === user.id) void syncAll()
+          }, 0)
       })
     } catch {
       set({ email: null })
@@ -199,11 +280,15 @@ export function startAutoSync() {
     error: () => {},
   })
 
+  let lastPull = Date.now()
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
       clearTimeout(timer)
       void pushNow()
+    } else if (Date.now() - lastPull > 60_000) {
+      lastPull = Date.now()
+      void syncAll()
     }
   })
-  window.addEventListener('online', () => void pushNow())
+  window.addEventListener('online', () => void syncAll())
 }

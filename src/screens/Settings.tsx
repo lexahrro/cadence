@@ -8,7 +8,7 @@ import { todayKey } from '../lib/dates'
 import { useConfirm } from '../components/Confirm'
 import { getBjConfig, setBjConfig } from '../lib/ballejaune'
 import SyncCard from '../components/SyncCard'
-import { pushNow } from '../data/sync'
+import { isBjOwner, pushNow } from '../data/sync'
 
 export default function Settings() {
   const file = useRef<HTMLInputElement>(null)
@@ -45,7 +45,7 @@ export default function Settings() {
     <>
       <Header title="Réglages" back />
 
-      <h2 className="section">Sauvegarde en ligne</h2>
+      <h2 className="section">Compte</h2>
       <SyncCard />
 
       <h2 className="section">Fichier</h2>
@@ -61,6 +61,8 @@ export default function Settings() {
         {msg && <p className="small" style={{ marginBottom: 0 }}>{msg}</p>}
       </div>
 
+      {isBjOwner() && (
+        <>
       <h2 className="section">Balle Jaune</h2>
       <div className="card">
         <label className="field">
@@ -74,6 +76,8 @@ export default function Settings() {
         <button className="btn block" style={{ marginTop: 14 }} onClick={() => { setBjConfig(bj); setBjSaved(true) }}>{bjSaved ? 'Enregistré' : 'Enregistrer'}</button>
         <p className="muted small" style={{ marginBottom: 0 }}>Gardés sur cet appareil uniquement, jamais exportés. Tes identifiants Balle Jaune restent dans le relais.</p>
       </div>
+        </>
+      )}
 
       <h2 className="section">Exercices</h2>
       {exercises?.length === 0 && <div className="empty">Les exercices créés pendant les séances apparaîtront ici.</div>}
