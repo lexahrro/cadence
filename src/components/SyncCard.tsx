@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from 'react'
-import { changePassword, getSyncState, pullNow, pushNow, signIn, signOut, subscribeSync } from '../data/sync'
+import { changePassword, getSyncState, setFirstName, pullNow, pushNow, signIn, signOut, subscribeSync } from '../data/sync'
 import { useConfirm } from './Confirm'
 import { useNow } from '../lib/useNow'
 
@@ -18,6 +18,7 @@ export default function SyncCard() {
   const now = useNow(30000)
   const ask = useConfirm()
   const [newPw, setNewPw] = useState<string | null>(null)
+  const [name, setName] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
 
@@ -46,6 +47,17 @@ export default function SyncCard() {
   return (
     <div className="card">
       <p className="small" style={{ marginTop: 0 }}>Connecté : {s.email}</p>
+      <form className="row" style={{ marginBottom: 10 }} onSubmit={(e) => {
+        e.preventDefault()
+        if (name === null) return
+        void run(async () => { await setFirstName(name); setName(null); setMsg('Prénom enregistré.') })
+      }}>
+        <label className="field grow">
+          <span>Prénom (accueil)</span>
+          <input className="input" autoComplete="given-name" value={name ?? s.firstName ?? ''} onChange={(e) => setName(e.target.value)} />
+        </label>
+        {name !== null && <button className="btn sm" style={{ alignSelf: 'flex-end', height: 44 }} disabled={busy}>OK</button>}
+      </form>
       <p className="muted small">
         {s.busy ? 'Synchronisation…' : s.lastAt ? `Dernière sauvegarde : ${ago(s.lastAt, now)}` : 'Pas encore sauvegardé.'}
       </p>

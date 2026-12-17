@@ -31,6 +31,8 @@ export const isBjOwner = () => localStorage.getItem('cadence.owner') === BJ_OWNE
 export interface SyncState {
   /** undefined = pas encore vérifié, null = pas de session */
   email?: string | null
+  /** Prénom affiché sur l'accueil (métadonnées du compte Supabase) */
+  firstName?: string | null
   userId: string | null
   /** Compte auquel appartiennent les données de ce téléphone (null = personne : écran de connexion) */
   owner: string | null
@@ -216,7 +218,7 @@ export async function signIn(email: string, password: string) {
   // Téléphone vide (nouvel appareil) : rien à envoyer, inutile de renvoyer ce qu'on va récupérer.
   const empty = (await Promise.all(TABLES.map((t) => db[t].count()))).every((c) => c === 0)
   if (empty) writeCursor(data.user.id, { cursor: Date.now() - MARGIN })
-  set({ email: data.user.email ?? null, userId: data.user.id, lastAt: readCursor(data.user.id).lastAt, error: null })
+  set({ email: data.user.email ?? null, firstName: data.user.user_metadata?.first_name ?? null, userId: data.user.id, lastAt: readCursor(data.user.id).lastAt, error: null })
   // Nouvel appareil : on récupère tout. L'écran de connexion s'efface tout de suite, les séances
   // apparaissent au fur et à mesure.
   void syncAll()
@@ -226,6 +228,15 @@ export async function changePassword(password: string) {
   const sb = await client()
   const { error } = await sb.auth.updateUser({ password })
   if (error) throw new Error(frMessage(error))
+}
+
+/** Prénom enregistré sur le compte : suit l'utilisateur sur tous ses appareils. */
+export async function setFirstName(name: string) {
+  const sb = await client()
+  const first_name = name.trim() || null
+  const { error } = await sb.auth.updateUser({ data: { first_name } })
+  if (error) throw new Error(frMessage(error))
+  set({ firstName: first_name })
 }
 
 /** Envoie ce qui reste puis efface les données du téléphone. Refuse si l'envoi échoue. */
@@ -254,7 +265,7 @@ export function startAutoSync() {
       const sb = await client()
       sb.auth.onAuthStateChange((event, session) => {
         const user = session?.user ?? null
-        set({ email: user?.email ?? null, userId: user?.id ?? null, lastAt: user ? readCursor(user.id).lastAt : null })
+        set({ email: user?.email ?? null, firstName: user?.user_metadata?.first_name ?? null, userId: user?.id ?? null, lastAt: user ? readCursor(user.id).lastAt : null })
         // Appel différé : supabase-js déconseille d'attendre une requête dans ce rappel.
         if (user && event === 'INITIAL_SESSION')
           setTimeout(async () => {
