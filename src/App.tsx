@@ -9,6 +9,10 @@ import Stats from './screens/Stats'
 import Templates from './screens/Templates'
 import TemplateEdit from './screens/TemplateEdit'
 import Settings from './screens/Settings'
+import SettingsAccount from './screens/settings/Account'
+import SettingsFiles from './screens/settings/Files'
+import SettingsBalleJaune from './screens/settings/BalleJaune'
+import SettingsExercises from './screens/settings/Exercises'
 import Tennis from './screens/Tennis'
 import ImportSki from './screens/ImportSki'
 import { ErrorBoundary, GlobalErrors } from './components/ErrorReport'
@@ -47,6 +51,10 @@ export default function App() {
           <Route path="/templates" element={<Templates />} />
           <Route path="/templates/:id" element={<TemplateEdit />} />
           <Route path="/settings" element={<Settings />} />
+          <Route path="/settings/account" element={<SettingsAccount />} />
+          <Route path="/settings/files" element={<SettingsFiles />} />
+          <Route path="/settings/ballejaune" element={isBjOwner() ? <SettingsBalleJaune /> : <Navigate to="/settings" replace />} />
+          <Route path="/settings/exercises" element={<SettingsExercises />} />
           <Route path="/tennis" element={isBjOwner() ? <Tennis /> : <Navigate to="/log/tennis" replace />} />
           <Route path="/import-ski" element={<ImportSki />} />
           <Route path="*" element={<Home />} />

@@ -15,7 +15,7 @@ export default function Templates() {
 
   return (
     <>
-      <Header title="Modèles" right={<Link to="/templates/new" className="btn sm primary">+ Nouveau</Link>} />
+      <Header title="Modèles" back right={<Link to="/templates/new" className="btn sm primary">+ Nouveau</Link>} />
       {templates && templates.length === 0 && (
         <div className="empty">Aucun modèle. Créez-en un ici ou depuis une séance terminée.</div>
       )}

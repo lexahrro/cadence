@@ -85,7 +85,7 @@ export default function Tennis() {
       {!configured ? (
         <div className="empty">
           Relais Balle Jaune non configuré.
-          <div style={{ marginTop: 12 }}><Link to="/settings" className="btn sm">Ouvrir les réglages</Link></div>
+          <div style={{ marginTop: 12 }}><Link to="/settings/ballejaune" className="btn sm">Ouvrir les réglages</Link></div>
         </div>
       ) : (
         <>
