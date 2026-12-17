@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router-dom'
-import { IconCal, IconHome, IconList, IconStats } from './Icons'
+import { IconCal, IconHome, IconStats } from './Icons'
 
 export default function TabBar() {
   return (
@@ -8,7 +8,6 @@ export default function TabBar() {
         <NavLink to="/" end><IconHome />Accueil</NavLink>
         <NavLink to="/calendar"><IconCal />Calendrier</NavLink>
         <NavLink to="/stats"><IconStats />Stats</NavLink>
-        <NavLink to="/templates"><IconList />Modèles</NavLink>
       </nav>
     </div>
   )

@@ -14,6 +14,8 @@ export default function TemplateEdit() {
   const { id } = useParams()
   const isNew = id === 'new'
   const nav = useNavigate()
+  // Retour à l'écran précédent (liste des modèles) plutôt qu'empiler une nouvelle page : le bouton Retour ramène ensuite aux Réglages.
+  const done = () => (history.length > 1 ? nav(-1) : nav('/templates', { replace: true }))
   const ask = useConfirm()
   const exercises = useExercises()
   const [name, setName] = useState('')
@@ -67,13 +69,13 @@ export default function TemplateEdit() {
       <div className="stack" style={{ marginTop: 28 }}>
         <button className="btn primary block" disabled={!name.trim()} onClick={async () => {
           await guard(saveTemplate({ id: isNew ? undefined : id, name: name.trim(), blocks: ids }), 'enregistrer modèle')
-          nav('/templates', { replace: true })
+          done()
         }}>Enregistrer</button>
         {!isNew && (
           <button className="btn danger block" onClick={async () => {
             if (!(await ask('Supprimer ce modèle ?', 'Supprimer'))) return
             await guard(deleteTemplate(id!), 'supprimer modèle')
-            nav('/templates', { replace: true })
+            done()
           }}>Supprimer le modèle</button>
         )}
       </div>
