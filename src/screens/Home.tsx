@@ -1,14 +1,13 @@
-import { useEffect, useState } from 'react'
-import { isBjOwner } from '../data/sync'
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import { getSyncState, isBjOwner, subscribeSync } from '../data/sync'
 import { Link, useNavigate } from 'react-router-dom'
-import Header from '../components/Header'
-import { IconGear } from '../components/Icons'
+import { IconGear, IconLogo, IconSport } from '../components/Icons'
 import SessionItem from '../components/SessionItem'
 import Sheet from '../components/Sheet'
 import { sessionTitle, useActiveWorkout, useExercises, useSessions, useSetCounts, useTemplates } from '../data/hooks'
 import { startWorkout } from '../data/repo'
-import { describeBlocks, SPORT_LABEL, SPORTS, type Template } from '../data/types'
-import { addDays, dayKey, formatLong, startOfWeek, todayKey } from '../lib/dates'
+import { describeBlocks, SPORT_LABEL, SPORTS, type Sport, type Template } from '../data/types'
+import { addDays, dayKey, sinceDay, startOfWeek } from '../lib/dates'
 import { guard } from '../lib/guard'
 import { importSki, importTennisExtra, importWellpass } from '../lib/ballejaune'
 
@@ -48,32 +47,56 @@ export default function Home() {
     nav('/workout')
   }
 
+  const sync = useSyncExternalStore(subscribeSync, getSyncState)
+  const firstName = sync.firstName || (isBjOwner() ? 'Alexandre' : '')
+  const bj = isBjOwner()
+
+  const lastLabel = (sp: Sport) => {
+    const last = (sessions ?? []).find((s) => s.sport === sp && s.status === 'done')
+    return last ? sinceDay(last.date) : 'Aucune séance'
+  }
+  const subtitle = (sp: Sport) => (sp === 'tennis' && bj ? 'Créneaux libres du jour' : lastLabel(sp))
+  const open = (sp: Sport) => {
+    if (sp === 'workout') {
+      if (active) nav('/workout')
+      else if (templates?.length) setPicking(true)
+      else void start()
+    } else if (sp === 'tennis' && bj) nav('/tennis')
+    else nav(`/log/${sp}`)
+  }
+
   return (
     <>
-      <Header
-        title="Cadence"
-        sub={formatLong(todayKey())}
-        right={<Link to="/settings" className="icon-btn" aria-label="Réglages"><IconGear /></Link>}
-      />
+      <div className="topbar">
+        <div className="brand"><IconLogo />Cadence</div>
+        <Link to="/settings" className="icon-btn" aria-label="Réglages"><IconGear /></Link>
+      </div>
+
+      <div className="welcome">
+        <h1>Bienvenue{firstName ? ` ${firstName}` : ''}</h1>
+        <p>On fait quoi aujourd'hui ?</p>
+      </div>
 
       {importMsg && <div className="card small" style={{ color: 'var(--workout)', marginBottom: 10 }}>{importMsg}</div>}
 
-      {active ? (
+      {active && (
         <Link to="/workout" className="live-banner">
           <span className="pulse" />
           <span className="grow">Séance en cours</span>
           <span>Reprendre</span>
         </Link>
-      ) : (
-        <button className="btn primary block" style={{ height: 56, marginBottom: 10 }} onClick={() => (templates?.length ? setPicking(true) : start())}>
-          Démarrer une séance de muscu
-        </button>
       )}
 
-      <div className="quick">
-        <Link to="/log/run" className="btn"><span className="dot run" />Course</Link>
-        <Link to={isBjOwner() ? '/tennis' : '/log/tennis'} className="btn"><span className="dot tennis" />Tennis</Link>
-        <Link to="/log/ski" className="btn"><span className="dot ski" />Ski</Link>
+      <div className="sports">
+        {SPORTS.map((sp) => (
+          <button key={sp} className="sport-tile" style={{ ['--c' as string]: `var(--${sp})` }} onClick={() => open(sp)}>
+            <span className="ic"><IconSport sport={sp} /></span>
+            <span>
+              <strong>{SPORT_LABEL[sp]}</strong>
+              <small>{subtitle(sp)}</small>
+            </span>
+          </button>
+        ))}
       </div>
 
       <h2 className="section">Cette semaine</h2>
@@ -88,7 +111,7 @@ export default function Home() {
 
       <h2 className="section">Dernières séances</h2>
       {sessions && sessions.length === 0 && <div className="empty">Aucune séance pour l'instant.</div>}
-      {sessions?.slice(0, 6).map((s) => (
+      {sessions?.slice(0, 3).map((s) => (
         <SessionItem key={s.id} s={s} title={sessionTitle(s, templates)} setCount={counts?.get(s.id) ?? 0} />
       ))}
 

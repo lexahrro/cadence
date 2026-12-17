@@ -43,3 +43,15 @@ export function relativeDay(k: string) {
   if (k === dayKey(addDays(new Date(), -1))) return 'Hier'
   return formatShort(k)
 }
+
+/** « Aujourd'hui », « Hier », « Il y a 5 jours », « Il y a 3 mois »… */
+export function sinceDay(k: string) {
+  const days = Math.round((parseKey(todayKey()).getTime() - parseKey(k).getTime()) / 86400000)
+  if (days <= 0) return "Aujourd'hui"
+  if (days === 1) return 'Hier'
+  if (days < 45) return `Il y a ${days} jours`
+  const months = Math.round(days / 30.4)
+  if (months < 12) return `Il y a ${months} mois`
+  const years = Math.round(days / 365)
+  return `Il y a ${years} an${years > 1 ? 's' : ''}`
+}

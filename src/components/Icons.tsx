@@ -27,3 +27,15 @@ export const IconCheck = () => (
 export const IconX = () => (
   <svg viewBox="0 0 24 24" width="16" height="16" {...p}><path d="M6 6l12 12M18 6 6 18" /></svg>
 )
+export const IconLogo = () => (
+  <svg viewBox="0 0 64 64" width="30" height="30" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#171B20" /><path d="M12 36h9l5-12 8 22 6-14 3 4h9" fill="none" stroke="#85CED1" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+)
+const s = { ...p, strokeWidth: 2 }
+export const IconSport = ({ sport }: { sport: 'workout' | 'run' | 'tennis' | 'ski' }) => (
+  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" {...s}>
+    {sport === 'workout' && <path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12" />}
+    {sport === 'run' && <><circle cx="14" cy="4.5" r="1.8" /><path d="M7 21l3-6 3 2v4M10 15l1.5-6 3.5 3h3M11.5 9L8 10l-2 3" /></>}
+    {sport === 'tennis' && <><circle cx="12" cy="12" r="8.5" /><path d="M5 6.5c3 2.5 3 8.5 0 11M19 6.5c-3 2.5-3 8.5 0 11" /></>}
+    {sport === 'ski' && <><path d="M3 20l18-8M3 8l9 4M5 3.5l2 4" /><circle cx="16" cy="5" r="1.8" /></>}
+  </svg>
+)
