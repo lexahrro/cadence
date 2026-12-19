@@ -55,7 +55,6 @@ export default function Home() {
     const last = (sessions ?? []).find((s) => s.sport === sp && s.status === 'done')
     return last ? sinceDay(last.date) : 'Aucune séance'
   }
-  const subtitle = (sp: Sport) => (sp === 'tennis' && bj ? 'Créneaux libres du jour' : lastLabel(sp))
   const open = (sp: Sport) => {
     if (sp === 'workout') {
       if (active) nav('/workout')
@@ -93,7 +92,7 @@ export default function Home() {
             <span className="ic"><IconSport sport={sp} /></span>
             <span>
               <strong>{SPORT_LABEL[sp]}</strong>
-              <small>{subtitle(sp)}</small>
+              <small>{lastLabel(sp)}</small>
             </span>
           </button>
         ))}
