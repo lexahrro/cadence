@@ -239,3 +239,7 @@ textarea.input { min-height: 96px; resize: vertical; }
 .link-btn { border: 0; background: none; color: var(--accent); font-size: 14px; font-weight: 550; padding: 10px 0 0; }
 .bars.dense { gap: 3px; }
 .bars.dense .lbl, .bars.dense .tot { font-size: 10px; }
+.streak-dots { display: flex; gap: 5px; margin-top: 12px; }
+.streak-dots span { flex: 1; height: 10px; border-radius: 5px; background: var(--line); }
+.streak-dots span.on { background: var(--accent); }
+.streak-dots span.now { outline: 2px solid var(--text); outline-offset: 2px; }
