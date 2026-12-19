@@ -249,3 +249,28 @@ textarea.input { min-height: 96px; resize: vertical; }
 .goal-stepper button { width: 56px; height: 56px; border: 0; border-radius: 14px; background: var(--card-2); color: var(--text); font-size: 24px; }
 .goal-stepper button:disabled { opacity: 0.4; }
 .goal-stepper .v { font-size: 36px; font-weight: 650; }
+
+/* ----- Exercices par catégorie ----- */
+.ex-section { display: flex; justify-content: space-between; margin: 22px 4px 8px; font-size: 12px; }
+.ex-section.none { color: #d9b26f; }
+.set-group.uncat { box-shadow: inset 0 0 0 1px rgba(217,178,111,.35); }
+.ex-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 0 16px; border: 0; background: none; color: var(--text); font-size: 15px; font-weight: 500; text-align: left; }
+.ex-item + .ex-item { border-top: 1px solid var(--line); }
+.ex-item:active { background: var(--card-2); }
+.ex-item svg { color: var(--muted); flex: none; }
+.tag { font-size: 11px; font-weight: 600; color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px; }
+.field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted); }
+.field-label { font-size: 12px; color: var(--muted); margin: 16px 0 8px; }
+.cat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.cat-pill { min-height: 44px; border-radius: 12px; border: 1px solid var(--line); background: transparent; color: #c9d0d6; font-size: 13px; font-weight: 600; padding: 0 4px; }
+.cat-pill.on { border-color: var(--accent); background: rgba(133,206,209,.16); color: var(--accent); }
+.toggle-row { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 16px; min-height: 52px; padding: 8px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-size: 15px; text-align: left; }
+.switch { position: relative; width: 42px; height: 26px; flex: none; border-radius: 13px; background: var(--line); transition: background .15s; }
+.switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--text); transition: left .15s; }
+.switch.on { background: var(--accent); }
+.switch.on::after { left: 19px; }
+.filter-chips { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px 10px; padding: 0 16px 2px; scrollbar-width: none; }
+.filter-chips::-webkit-scrollbar { display: none; }
+.filter-chips .cat-pill { flex: none; min-height: 36px; border-radius: 18px; padding: 0 14px; }
+/* Hauteur fixe : la liste filtrée ne fait pas sauter les pastilles sous le doigt */
+.sheet.tall { height: 75vh; }

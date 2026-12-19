@@ -49,7 +49,7 @@ export default function Settings() {
 
       <h2 className="section">Muscu</h2>
       <div className="set-group">
-        <Item to="/settings/exercises" title="Exercices" sub="Renommer, poids de corps" count={exercises?.length}
+        <Item to="/settings/exercises" title="Exercices" sub="Catégories, poids de corps" count={exercises?.length}
           icon={<span className="set-ico workout"><IconSport sport="workout" /></span>} />
         <Item to="/templates" title="Modèles" sub="Séances types à démarrer" count={templates?.length}
           icon={<span className="set-ico workout"><IconList /></span>} />

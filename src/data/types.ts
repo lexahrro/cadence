@@ -69,10 +69,18 @@ export const timerMs = (t: BlockTimer | undefined, now: number) => (t ? t.ms + (
 /** Liste d'ids d'exercices */
 export type Block = string[]
 
+export const CATEGORIES = ['Jambes', 'Dos', 'Pectoraux', 'Épaules', 'Bras', 'Abdos', 'Cardio'] as const
+export type Category = (typeof CATEGORIES)[number]
+
 export interface Exercise extends SyncFields {
   name: string
   /** Poids de corps : la charge saisie est un lest (0 = sans lest) */
   bodyweight?: boolean
+  /**
+   * Groupe musculaire. undefined = jamais classé (deviné d'après le nom au lancement) ;
+   * null = laissé « Sans catégorie » par l'utilisateur (n'est plus deviné).
+   */
+  category?: Category | null
 }
 
 export interface WorkoutSet extends SyncFields {

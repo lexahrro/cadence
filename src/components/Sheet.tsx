@@ -1,6 +1,6 @@
 import { useRef, type ReactNode } from 'react'
 
-export default function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export default function Sheet({ title, onClose, children, className = '' }: { title: string; onClose: () => void; children: ReactNode; className?: string }) {
   // Ne ferme que si le geste a commencé ET fini sur le fond : quand le clavier se ferme,
   // la feuille rétrécit et un tap destiné à un bouton pouvait tomber sur le fond.
   const downOnBg = useRef(false)
@@ -13,7 +13,7 @@ export default function Sheet({ title, onClose, children }: { title: string; onC
         downOnBg.current = false
       }}
     >
-      <div className="sheet">
+      <div className={`sheet ${className}`}>
         <h3>{title}</h3>
         {children}
       </div>

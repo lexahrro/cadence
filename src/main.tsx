@@ -4,7 +4,7 @@ import '@fontsource-variable/inter'
 import './styles.css'
 import App from './App'
 import { requestPersistence } from './data/db'
-import { mergeDuplicateExercises } from './data/repo'
+import { categorizeExercises, mergeDuplicateExercises } from './data/repo'
 import { startAutoSync } from './data/sync'
 import { registerSW } from 'virtual:pwa-register'
 
@@ -22,7 +22,7 @@ registerSW({
 
 requestPersistence()
 // Nettoie les doublons d'exercices créés avant le correctif
-mergeDuplicateExercises().catch(console.error)
+mergeDuplicateExercises().then(categorizeExercises).catch(console.error)
 // Sauvegarde en ligne automatique (sans effet tant qu'on n'est pas connecté)
 startAutoSync()
 
