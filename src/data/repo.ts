@@ -4,7 +4,8 @@
  */
 import { db, toBlocks } from './db'
 import type { SlopesDay } from '../lib/slopes'
-import type { Block, BlockTimer, Exercise, Session, Sport, SyncFields, Template, WorkoutSet } from './types'
+import type { Block, BlockTimer, Category, Exercise, Session, Sport, SyncFields, Template, WorkoutSet } from './types'
+import { guessCategory } from '../lib/categories'
 import { todayKey } from '../lib/dates'
 
 type New<T> = Omit<T, keyof SyncFields>
@@ -192,13 +193,17 @@ export const exerciseKey = (name: string) =>
 
 const cleanName = (name: string) => name.replace(/\s+/g, ' ').trim()
 
-/** Crée un exercice, ou renvoie celui qui existe déjà sous ce nom. Transaction : pas de doublon en cas de double tap. */
-export async function addExercise(name: string) {
+/**
+ * Crée un exercice, ou renvoie celui qui existe déjà sous ce nom. Transaction : pas de doublon en cas de double tap.
+ * Catégorie : celle donnée (filtre actif dans le choix d'exercice), sinon devinée d'après le nom.
+ */
+export async function addExercise(name: string, category?: Category) {
   return db.transaction('rw', db.exercises, async () => {
     const key = exerciseKey(name)
     const existing = (await listExercises()).find((e) => exerciseKey(e.name) === key)
     if (existing) return existing
-    const e = stamp<Exercise>({ name: cleanName(name) })
+    const cat = category ?? guessCategory(name)
+    const e = stamp<Exercise>({ name: cleanName(name), ...(cat ? { category: cat } : {}) })
     await db.exercises.add(e)
     return e
   })
@@ -211,6 +216,25 @@ export async function renameExercise(id: string, name: string) {
   if ((await listExercises()).some((e) => e.id !== id && exerciseKey(e.name) === key)) return false
   await db.exercises.update(id, { name: cleanName(name), updatedAt: Date.now() })
   return true
+}
+
+/** Change la catégorie ; null = « Sans catégorie » choisi (ne sera plus deviné). */
+export async function setExerciseCategory(id: string, category: Category | null) {
+  await db.exercises.update(id, { category, updatedAt: Date.now() })
+}
+
+/**
+ * Range les exercices jamais classés d'après leur nom. Ne touche jamais un choix déjà fait
+ * (catégorie ou « Sans catégorie » choisi) ; les noms non reconnus restent sans catégorie. Idempotent.
+ */
+export async function categorizeExercises() {
+  const now = Date.now()
+  const todo = (await listExercises()).flatMap((e) => {
+    if (e.category !== undefined) return []
+    const category = guessCategory(e.name)
+    return category ? [{ key: e.id, changes: { category, updatedAt: now } }] : []
+  })
+  if (todo.length) await db.exercises.bulkUpdate(todo)
 }
 
 /** Nombre de séries enregistrées pour un exercice */
@@ -380,4 +404,5 @@ export async function importAll(data: Awaited<ReturnType<typeof exportAll>>) {
     }
   })
   await mergeDuplicateExercises()
+  await categorizeExercises()
 }
