@@ -60,6 +60,26 @@ function customBuckets(r: Range): { bs: Bucket[]; unit: string } {
   return { bs, unit: 'Par mois' }
 }
 
+/** Semaines d'affilée (lun.–dim., au moins une séance) : série actuelle, record, 12 dernières semaines.
+ *  La semaine en cours sans séance ne casse pas la série. */
+function streak(sessions: Session[]) {
+  const weeks = new Set(sessions.map((s) => dayKey(startOfWeek(parseKey(s.date)))))
+  const cw = startOfWeek(new Date())
+  let current = 0
+  for (let w = weeks.has(dayKey(cw)) ? cw : addDays(cw, -7); weeks.has(dayKey(w)); w = addDays(w, -7)) current++
+  let best = 0, run = 0, prev = ''
+  for (const k of [...weeks].sort()) {
+    run = prev && dayKey(addDays(parseKey(prev), 7)) === k ? run + 1 : 1
+    best = Math.max(best, run)
+    prev = k
+  }
+  const last = Array.from({ length: 12 }, (_, i) => {
+    const w = addDays(cw, -7 * (11 - i))
+    return { key: dayKey(w), label: `S${isoWeek(w)}`, done: weeks.has(dayKey(w)) }
+  })
+  return { current, best, last }
+}
+
 const Chevron = ({ dir }: { dir: 'l' | 'r' }) => (
   <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d={dir === 'l' ? 'm15 18-6-6 6-6' : 'm9 18 6-6-6-6'} />
@@ -123,6 +143,7 @@ export default function Stats() {
   const atEnd = mode !== 'custom' && cur.to >= today
   // Étiquettes : une sur n quand il y a beaucoup de barres
   const every = bs.length > 16 ? Math.ceil(bs.length / 8) : 1
+  const st = streak(sessions)
   const first = sessions.reduce<string | null>((a, s) => (a === null || s.date < a ? s.date : a), null)
 
   return (
@@ -175,6 +196,24 @@ export default function Stats() {
             <div className="l"><span className={`dot ${sp}`} />{SPORT_LABEL[sp]}</div>
           </div>
         ))}
+      </div>
+
+      <h2 className="section">Régularité</h2>
+      <div className="card">
+        <div className="row" style={{ alignItems: 'baseline', gap: 10 }}>
+          <span className="num" style={{ fontSize: 40, fontWeight: 650, letterSpacing: '-0.03em', color: 'var(--accent)' }}>{st.current}</span>
+          <span className="muted">semaine{st.current > 1 ? 's' : ''} d’affilée</span>
+          <span className="grow" />
+          <span className="small muted">Record <b className="num" style={{ color: 'var(--text)' }}>{st.best}</b></span>
+        </div>
+        <div className="streak-dots">
+          {st.last.map((w, i) => (
+            <span key={w.key} title={w.label} className={`${w.done ? 'on' : ''}${i === st.last.length - 1 ? ' now' : ''}`} />
+          ))}
+        </div>
+        <div className="row between small muted" style={{ fontSize: 11, marginTop: 8 }}>
+          <span>{st.last[0].label}</span><span>cette semaine</span>
+        </div>
       </div>
 
       <h2 className="section">{chartTitle}</h2>
