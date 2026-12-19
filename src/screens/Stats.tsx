@@ -1,5 +1,8 @@
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import Header from '../components/Header'
+import Sheet from '../components/Sheet'
+import { getSyncState, setWeeklyGoal, subscribeSync } from '../data/sync'
+import { guard } from '../lib/guard'
 import { useSessions } from '../data/hooks'
 import { SPORT_LABEL, SPORTS, type Session } from '../data/types'
 import { addDays, addMonths, dayKey, formatMonthShort, isoWeek, parseKey, startOfWeek, todayKey } from '../lib/dates'
@@ -60,24 +63,61 @@ function customBuckets(r: Range): { bs: Bucket[]; unit: string } {
   return { bs, unit: 'Par mois' }
 }
 
-/** Semaines d'affilée (lun.–dim., au moins une séance) : série actuelle, record, 12 dernières semaines.
- *  La semaine en cours sans séance ne casse pas la série. */
-function streak(sessions: Session[]) {
-  const weeks = new Set(sessions.map((s) => dayKey(startOfWeek(parseKey(s.date)))))
+/** Semaines d'affilée (lun.–dim., au moins `goal` séances) : série actuelle, record, 12 dernières semaines.
+ *  La semaine en cours non atteinte ne casse pas la série. */
+function streak(sessions: Session[], goal: number) {
+  const count = new Map<string, number>()
+  for (const s of sessions) {
+    const k = dayKey(startOfWeek(parseKey(s.date)))
+    count.set(k, (count.get(k) ?? 0) + 1)
+  }
+  const ok = (k: string) => (count.get(k) ?? 0) >= goal
   const cw = startOfWeek(new Date())
   let current = 0
-  for (let w = weeks.has(dayKey(cw)) ? cw : addDays(cw, -7); weeks.has(dayKey(w)); w = addDays(w, -7)) current++
+  for (let w = ok(dayKey(cw)) ? cw : addDays(cw, -7); ok(dayKey(w)); w = addDays(w, -7)) current++
   let best = 0, run = 0, prev = ''
-  for (const k of [...weeks].sort()) {
+  for (const k of [...count.keys()].filter(ok).sort()) {
     run = prev && dayKey(addDays(parseKey(prev), 7)) === k ? run + 1 : 1
     best = Math.max(best, run)
     prev = k
   }
   const last = Array.from({ length: 12 }, (_, i) => {
     const w = addDays(cw, -7 * (11 - i))
-    return { key: dayKey(w), label: `S${isoWeek(w)}`, done: weeks.has(dayKey(w)) }
+    const n = count.get(dayKey(w)) ?? 0
+    return { key: dayKey(w), label: `S${isoWeek(w)}`, n, fill: Math.min(1, n / goal) }
   })
   return { current, best, last }
+}
+
+const IconEdit = () => (
+  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+  </svg>
+)
+
+function GoalSheet({ value, onClose }: { value: number; onClose: () => void }) {
+  const [n, setN] = useState(value)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const save = async () => {
+    setBusy(true); setErr(null)
+    try { await guard(setWeeklyGoal(n), 'objectif', 8000); onClose() }
+    catch (e) { setErr((e as Error).message) }
+    finally { setBusy(false) }
+  }
+  return (
+    <Sheet title="Objectif de régularité" onClose={onClose}>
+      <p className="muted small" style={{ marginTop: 0 }}>Une semaine compte quand tu atteins ce nombre de séances, tous sports confondus.</p>
+      <div className="goal-stepper">
+        <button type="button" aria-label="moins" disabled={n <= 1} onClick={() => setN(n - 1)}>−</button>
+        <div className="grow"><div className="v num">{n}</div><div className="muted small">séance{n > 1 ? 's' : ''} par semaine</div></div>
+        <button type="button" aria-label="plus" disabled={n >= 7} onClick={() => setN(n + 1)}>+</button>
+      </div>
+      <p className="muted small">Série et record sont recalculés avec ce nouvel objectif.</p>
+      {err && <p className="small" style={{ color: 'var(--danger)' }}>{err}</p>}
+      <button className="btn primary block" disabled={busy} onClick={save}>{busy ? 'Enregistrement…' : 'Enregistrer'}</button>
+    </Sheet>
+  )
 }
 
 const Chevron = ({ dir }: { dir: 'l' | 'r' }) => (
@@ -90,6 +130,9 @@ export default function Stats() {
   const all = useSessions()
   const [mode, setMode] = useState<Mode>('week')
   const [offset, setOffset] = useState(0)
+  const sync = useSyncExternalStore(subscribeSync, getSyncState)
+  const goal = sync.weeklyGoal ?? 1
+  const [editGoal, setEditGoal] = useState(false)
   const [custom, setCustom] = useState<Range>(() => ({ from: dayKey(addDays(new Date(), -29)), to: todayKey() }))
   const sessions = (all ?? []).filter((s) => s.status === 'done')
   const inRange = (s: Session, r: Range) => s.date >= r.from && s.date <= r.to
@@ -143,7 +186,7 @@ export default function Stats() {
   const atEnd = mode !== 'custom' && cur.to >= today
   // Étiquettes : une sur n quand il y a beaucoup de barres
   const every = bs.length > 16 ? Math.ceil(bs.length / 8) : 1
-  const st = streak(sessions)
+  const st = streak(sessions, goal)
   const first = sessions.reduce<string | null>((a, s) => (a === null || s.date < a ? s.date : a), null)
 
   return (
@@ -198,7 +241,11 @@ export default function Stats() {
         ))}
       </div>
 
-      <h2 className="section">Régularité</h2>
+      <h2 className="section">
+        <button className="section-btn" onClick={() => setEditGoal(true)} aria-label="Modifier l’objectif de régularité">
+          <span>Régularité{goal > 1 ? ` · ${goal} séances/sem.` : ''}</span><span className="grow" /><IconEdit />
+        </button>
+      </h2>
       <div className="card">
         <div className="row" style={{ alignItems: 'baseline', gap: 10 }}>
           <span className="num" style={{ fontSize: 40, fontWeight: 650, letterSpacing: '-0.03em', color: 'var(--accent)' }}>{st.current}</span>
@@ -208,11 +255,13 @@ export default function Stats() {
         </div>
         <div className="streak-dots">
           {st.last.map((w, i) => (
-            <span key={w.key} title={w.label} className={`${w.done ? 'on' : ''}${i === st.last.length - 1 ? ' now' : ''}`} />
+            <span key={w.key} title={`${w.label} : ${w.n}/${goal}`} className={i === st.last.length - 1 ? 'now' : ''}>
+              {w.fill > 0 && <i className={w.fill >= 1 ? 'on' : ''} style={{ width: `${w.fill * 100}%` }} />}
+            </span>
           ))}
         </div>
         <div className="row between small muted" style={{ fontSize: 11, marginTop: 8 }}>
-          <span>{st.last[0].label}</span><span>cette semaine</span>
+          <span>{st.last[0].label}</span><span>cette semaine{goal > 1 && <> <b className="num" style={{ color: 'var(--text)' }}>{Math.min(st.last[11].n, goal)}/{goal}</b></>}</span>
         </div>
       </div>
 
@@ -239,6 +288,7 @@ export default function Stats() {
           {SPORTS.map((sp) => <span key={sp}><span className={`dot ${sp}`} />{SPORT_LABEL[sp]}</span>)}
         </div>
       </div>
+      {editGoal && <GoalSheet value={goal} onClose={() => setEditGoal(false)} />}
     </>
   )
 }
