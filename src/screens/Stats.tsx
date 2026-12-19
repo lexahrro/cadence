@@ -2,64 +2,168 @@ import { useState } from 'react'
 import Header from '../components/Header'
 import { useSessions } from '../data/hooks'
 import { SPORT_LABEL, SPORTS, type Session } from '../data/types'
-import { addDays, addMonths, dayKey, formatMonthShort, isoWeek, startOfWeek } from '../lib/dates'
-import { formatNum } from '../lib/format'
+import { addDays, addMonths, dayKey, formatMonthShort, isoWeek, parseKey, startOfWeek, todayKey } from '../lib/dates'
 
-type Mode = 'week' | 'month'
+type Mode = 'week' | 'month' | 'year' | 'custom'
 
-interface Bucket { label: string; from: string; to: string }
+interface Range { from: string; to: string }
+interface Bucket extends Range { label: string }
 
-function buckets(mode: Mode, n: number): Bucket[] {
-  const now = new Date()
-  return Array.from({ length: n }, (_, i) => {
-    const k = n - 1 - i
-    if (mode === 'week') {
-      const s = addDays(startOfWeek(now), -7 * k)
-      return { label: `S${isoWeek(s)}`, from: dayKey(s), to: dayKey(addDays(s, 6)) }
-    }
-    const m = addMonths(now, -k)
-    const end = addDays(addMonths(m, 1), -1)
-    return { label: formatMonthShort(m), from: dayKey(m), to: dayKey(end) }
-  })
+const MODES: [Mode, string][] = [['week', 'Semaine'], ['month', 'Mois'], ['year', 'Année'], ['custom', 'Perso']]
+
+const fmtDM = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' })
+const fmtDMY = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })
+const fmtMonthYear = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' })
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+const dm = (k: string) => fmtDM.format(parseKey(k))
+const dmy = (k: string) => fmtDMY.format(parseKey(k))
+
+/** Nombre de jours de from à to inclus */
+const daysBetween = (from: string, to: string) => Math.round((parseKey(to).getTime() - parseKey(from).getTime()) / 86400000) + 1
+
+const clip = (b: Bucket, r: Range): Bucket => ({ ...b, from: b.from < r.from ? r.from : b.from, to: b.to > r.to ? r.to : b.to })
+
+function weekRange(offset: number): Range {
+  const s = addDays(startOfWeek(new Date()), 7 * offset)
+  return { from: dayKey(s), to: dayKey(addDays(s, 6)) }
+}
+function monthRange(offset: number): Range {
+  const m = addMonths(new Date(), offset)
+  return { from: dayKey(m), to: dayKey(addDays(addMonths(m, 1), -1)) }
+}
+function yearRange(offset: number): Range {
+  const y = new Date().getFullYear() + offset
+  return { from: `${y}-01-01`, to: `${y}-12-31` }
 }
 
-const inRange = (s: Session, b: Bucket) => s.date >= b.from && s.date <= b.to
+/** Découpage du graphique pour une plage libre : jour ≤ 31 j, semaine ≤ ~4 mois, sinon mois */
+function customBuckets(r: Range): { bs: Bucket[]; unit: string } {
+  const n = daysBetween(r.from, r.to)
+  const end = parseKey(r.to)
+  const bs: Bucket[] = []
+  if (n <= 31) {
+    for (let d = parseKey(r.from); d <= end; d = addDays(d, 1)) bs.push({ label: String(d.getDate()), from: dayKey(d), to: dayKey(d) })
+    return { bs, unit: 'Par jour' }
+  }
+  if (n <= 124) {
+    for (let s = startOfWeek(parseKey(r.from)); s <= end; s = addDays(s, 7))
+      bs.push(clip({ label: `S${isoWeek(s)}`, from: dayKey(s), to: dayKey(addDays(s, 6)) }, r))
+    return { bs, unit: 'Par semaine' }
+  }
+  if (n > 3 * 366) {
+    for (let y = Number(r.from.slice(0, 4)); y <= end.getFullYear(); y++)
+      bs.push(clip({ label: String(y), from: `${y}-01-01`, to: `${y}-12-31` }, r))
+    return { bs, unit: 'Par année' }
+  }
+  for (let m = addMonths(parseKey(r.from), 0); m <= end; m = addMonths(m, 1))
+    bs.push(clip({ label: formatMonthShort(m), from: dayKey(m), to: dayKey(addDays(addMonths(m, 1), -1)) }, r))
+  return { bs, unit: 'Par mois' }
+}
+
+const Chevron = ({ dir }: { dir: 'l' | 'r' }) => (
+  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d={dir === 'l' ? 'm15 18-6-6 6-6' : 'm9 18 6-6-6-6'} />
+  </svg>
+)
 
 export default function Stats() {
   const all = useSessions()
   const [mode, setMode] = useState<Mode>('week')
+  const [offset, setOffset] = useState(0)
+  const [custom, setCustom] = useState<Range>(() => ({ from: dayKey(addDays(new Date(), -29)), to: todayKey() }))
   const sessions = (all ?? []).filter((s) => s.status === 'done')
-  const bs = buckets(mode, mode === 'week' ? 8 : 6)
-  const cur = bs[bs.length - 1]
-  const prev = bs[bs.length - 2]
+  const inRange = (s: Session, r: Range) => s.date >= r.from && s.date <= r.to
+
+  const pick = (m: Mode) => { setMode(m); setOffset(0) }
+
+  // Période affichée, période précédente, graphique
+  let cur: Range, prev: Range, bs: Bucket[], label: string, sub = '', vsLabel: string, chartTitle: string
+  if (mode === 'week') {
+    cur = weekRange(offset); prev = weekRange(offset - 1)
+    bs = Array.from({ length: 8 }, (_, i) => { const r = weekRange(offset - 7 + i); return { ...r, label: `S${isoWeek(parseKey(r.from))}` } })
+    label = offset === 0 ? 'Cette semaine' : `Semaine ${isoWeek(parseKey(cur.from))}`
+    sub = `${dm(cur.from)} – ${dm(cur.to)}`
+    vsLabel = 'sem. précédente'
+    chartTitle = offset === 0 ? '8 dernières semaines' : `8 semaines jusqu’à S${isoWeek(parseKey(cur.from))}`
+  } else if (mode === 'month') {
+    cur = monthRange(offset); prev = monthRange(offset - 1)
+    bs = Array.from({ length: 6 }, (_, i) => { const r = monthRange(offset - 5 + i); return { ...r, label: formatMonthShort(parseKey(r.from)) } })
+    label = offset === 0 ? 'Ce mois-ci' : cap(fmtMonthYear.format(parseKey(cur.from)))
+    vsLabel = 'mois précédent'
+    chartTitle = offset === 0 ? '6 derniers mois' : `6 mois jusqu’à ${formatMonthShort(parseKey(cur.from))}`
+  } else if (mode === 'year') {
+    cur = yearRange(offset); prev = yearRange(offset - 1)
+    const y = Number(cur.from.slice(0, 4))
+    bs = Array.from({ length: 12 }, (_, i) => {
+      const m = new Date(y, i, 1)
+      return { label: formatMonthShort(m), from: dayKey(m), to: dayKey(addDays(addMonths(m, 1), -1)) }
+    })
+    label = `En ${y}`
+    sub = '1 janv. – 31 déc.'
+    vsLabel = String(y - 1)
+    chartTitle = 'Par mois'
+  } else {
+    const r = custom.from <= custom.to ? custom : { from: custom.to, to: custom.from }
+    const n = daysBetween(r.from, r.to)
+    cur = r
+    prev = { from: dayKey(addDays(parseKey(r.from), -n)), to: dayKey(addDays(parseKey(r.from), -1)) }
+    const cb = customBuckets(r)
+    bs = cb.bs
+    label = `Du ${dm(r.from)} au ${dm(r.to)} · ${n} jour${n > 1 ? 's' : ''}`
+    if (r.from.slice(0, 4) !== r.to.slice(0, 4)) label = `Du ${dmy(r.from)} au ${dmy(r.to)} · ${n} j`
+    vsLabel = `${n} j. avant`
+    chartTitle = cb.unit
+  }
+
   const curList = sessions.filter((s) => inRange(s, cur))
-  const prevList = sessions.filter((s) => inRange(s, prev))
+  const diff = curList.length - sessions.filter((s) => inRange(s, prev)).length
   const series = bs.map((b) => SPORTS.map((sp) => sessions.filter((s) => s.sport === sp && inRange(s, b)).length))
   const max = Math.max(1, ...series.map((c) => c.reduce((a, b) => a + b, 0)))
-  const km = curList.filter((s) => s.sport === 'run').reduce((a, s) => a + (s.distanceKm ?? 0), 0)
-  const diff = curList.length - prevList.length
-  const vert = curList.reduce((a, s) => a + (s.sport === 'ski' ? s.ski?.verticalM ?? 0 : 0), 0)
+  const today = todayKey()
+  const atEnd = mode !== 'custom' && cur.to >= today
+  // Étiquettes : une sur n quand il y a beaucoup de barres
+  const every = bs.length > 16 ? Math.ceil(bs.length / 8) : 1
+  const first = sessions.reduce<string | null>((a, s) => (a === null || s.date < a ? s.date : a), null)
 
   return (
     <>
-      <Header
-        title="Stats"
-        right={
-          <div className="seg">
-            <button className={mode === 'week' ? 'on' : ''} onClick={() => setMode('week')}>Semaine</button>
-            <button className={mode === 'month' ? 'on' : ''} onClick={() => setMode('month')}>Mois</button>
-          </div>
-        }
-      />
+      <Header title="Stats" />
 
-      <div className="card">
-        <div className="muted small">{mode === 'week' ? 'Cette semaine' : 'Ce mois-ci'}</div>
+      <div className="seg full">
+        {MODES.map(([m, l]) => (
+          <button key={m} className={mode === m ? 'on' : ''} onClick={() => pick(m)}>{l}</button>
+        ))}
+      </div>
+
+      {mode !== 'custom' ? (
+        <div className="period-nav">
+          <button aria-label="Période précédente" onClick={() => setOffset(offset - 1)}><Chevron dir="l" /></button>
+          <div className="grow">
+            <div className="t">{mode === 'week' ? `Semaine ${isoWeek(parseKey(cur.from))}` : mode === 'month' ? cap(fmtMonthYear.format(parseKey(cur.from))) : cur.from.slice(0, 4)}</div>
+            {sub && <div className="s">{sub}</div>}
+          </div>
+          <button aria-label="Période suivante" disabled={atEnd} onClick={() => setOffset(offset + 1)}><Chevron dir="r" /></button>
+        </div>
+      ) : (
+        <>
+          <div className="range-fields">
+            <label className="field"><span>Du</span><input className="input" type="date" value={custom.from} max={custom.to} onChange={(e) => e.target.value && setCustom({ ...custom, from: e.target.value })} /></label>
+            <label className="field"><span>Au</span><input className="input" type="date" value={custom.to} min={custom.from} onChange={(e) => e.target.value && setCustom({ ...custom, to: e.target.value })} /></label>
+          </div>
+          {first && (
+            <button className="link-btn" onClick={() => setCustom({ from: first, to: today })}>Depuis le début</button>
+          )}
+        </>
+      )}
+
+      <div className="card" style={{ marginTop: 12 }}>
+        <div className="muted small">{label}</div>
         <div className="row" style={{ alignItems: 'baseline', gap: 10, marginTop: 4 }}>
           <span className="num" style={{ fontSize: 40, fontWeight: 650, letterSpacing: '-0.03em' }}>{curList.length}</span>
           <span className="muted">séance{curList.length > 1 ? 's' : ''}</span>
           <span className="grow" />
           <span className="small num" style={{ color: diff > 0 ? 'var(--accent)' : 'var(--muted)' }}>
-            {diff > 0 ? '+' : ''}{diff} vs {mode === 'week' ? 'sem. dernière' : 'mois dernier'}
+            {diff > 0 ? '+' : ''}{diff} vs {vsLabel}
           </span>
         </div>
       </div>
@@ -72,23 +176,22 @@ export default function Stats() {
           </div>
         ))}
       </div>
-      {km > 0 && <div className="muted small num" style={{ marginTop: 8 }}>{formatNum(Math.round(km * 10) / 10)} km courus {mode === 'week' ? 'cette semaine' : 'ce mois-ci'}</div>}
-      {vert > 0 && <div className="muted small num" style={{ marginTop: 4 }}>{Math.round(vert).toLocaleString('fr-FR')} m de dénivelé skié {mode === 'week' ? 'cette semaine' : 'ce mois-ci'}</div>}
 
-      <h2 className="section">{mode === 'week' ? '8 dernières semaines' : '6 derniers mois'}</h2>
+      <h2 className="section">{chartTitle}</h2>
       <div className="card">
-        <div className="bars">
+        <div className={`bars${bs.length > 10 ? ' dense' : ''}`}>
           {bs.map((b, i) => {
             const total = series[i].reduce((a, c) => a + c, 0)
+            const isCur = mode === 'year' ? b.from <= today && b.to >= today : mode !== 'custom' && b.from === cur.from
             return (
               <div className="bar-col" key={b.from}>
-                <div className="tot">{total || ''}</div>
+                <div className="tot">{bs.length <= 16 && total ? total : ''}</div>
                 <div className="bar-stack">
                   {SPORTS.map((sp, j) =>
                     series[i][j] ? <div key={sp} style={{ height: `${(series[i][j] / max) * 100}%`, background: `var(--${sp})` }} /> : null,
                   )}
                 </div>
-                <div className="lbl" style={i === bs.length - 1 ? { color: 'var(--text)' } : undefined}>{b.label}</div>
+                <div className="lbl" style={isCur ? { color: 'var(--text)' } : undefined}>{i % every === 0 ? b.label : '\u00a0'}</div>
               </div>
             )
           })}
@@ -97,17 +200,6 @@ export default function Stats() {
           {SPORTS.map((sp) => <span key={sp}><span className={`dot ${sp}`} />{SPORT_LABEL[sp]}</span>)}
         </div>
       </div>
-
-      <h2 className="section">Total</h2>
-      <div className="kpis four">
-        {SPORTS.map((sp) => (
-          <div className="kpi" key={sp}>
-            <div className="v">{sessions.filter((s) => s.sport === sp).length}</div>
-            <div className="l"><span className={`dot ${sp}`} />{SPORT_LABEL[sp]}</div>
-          </div>
-        ))}
-      </div>
-      <div className="muted small" style={{ marginTop: 8 }}>{sessions.length} séance{sessions.length > 1 ? 's' : ''} au total</div>
     </>
   )
 }
