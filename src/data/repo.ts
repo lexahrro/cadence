@@ -5,7 +5,7 @@
 import { db, toBlocks } from './db'
 import type { SlopesDay } from '../lib/slopes'
 import type { Block, BlockTimer, Category, Exercise, Session, Sport, SyncFields, Template, WorkoutSet } from './types'
-import { guessCategory } from '../lib/categories'
+import { CATALOG, guessCategory } from '../lib/categories'
 import { todayKey } from '../lib/dates'
 
 type New<T> = Omit<T, keyof SyncFields>
@@ -235,6 +235,34 @@ export async function categorizeExercises() {
     return category ? [{ key: e.id, changes: { category, updatedAt: now } }] : []
   })
   if (todo.length) await db.exercises.bulkUpdate(todo)
+}
+
+const CATALOG_SEEDED_KEY = 'cadence.catalogSeeded.v1'
+/** Exercices du catalogue au poids de corps (la charge saisie est un lest). */
+const CATALOG_BODYWEIGHT = new Set(['Tractions', 'Dips', 'Pompes', 'Relevé de jambes suspendu', 'Gainage', 'Crunch'])
+
+/**
+ * Ajoute une seule fois (marqueur sur l'appareil) la liste d'exercices du catalogue, déjà classés.
+ * Saute tout nom déjà présent, supprimé compris (pas de résurrection), sans toucher aux catégories existantes.
+ */
+export async function seedCatalogExercises() {
+  if (localStorage.getItem(CATALOG_SEEDED_KEY)) return 0
+  const added = await db.transaction('rw', db.exercises, async () => {
+    const known = new Set((await db.exercises.toArray()).map((e) => exerciseKey(e.name)))
+    const rows: Exercise[] = []
+    for (const [category, names] of Object.entries(CATALOG) as [Category, string[]][]) {
+      for (const name of names) {
+        const k = exerciseKey(name)
+        if (known.has(k)) continue
+        known.add(k)
+        rows.push(stamp<Exercise>({ name, category, ...(CATALOG_BODYWEIGHT.has(name) ? { bodyweight: true } : {}) }))
+      }
+    }
+    if (rows.length) await db.exercises.bulkAdd(rows)
+    return rows.length
+  })
+  localStorage.setItem(CATALOG_SEEDED_KEY, String(Date.now()))
+  return added
 }
 
 /** Nombre de séries enregistrées pour un exercice */

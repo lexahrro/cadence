@@ -20,9 +20,25 @@ const RULES: [Category, RegExp][] = [
   ['Pectoraux', / (developpe (couche|incline|decline)|couche|bench|ecartes?|pecs?|pectoraux|butterfly|pompes?|push ?ups?|chest|vis a vis) /],
 ]
 
-/** Catégorie devinée d'après le nom, ou null si rien ne correspond. */
+/** Liste d'exercices d'Alex (2026-12-20), ajoutée une fois à ses exercices et prioritaire pour deviner. */
+export const CATALOG: Record<Exclude<Category, 'Cardio'>, string[]> = {
+  Jambes: ['Squat barre', 'Front squat', 'Presse', 'Hack squat', 'Fentes haltères', 'Fentes bulgares', 'Leg extension', 'Leg curl allongé', 'Leg curl assis', 'Hip thrust', 'Mollets debout', 'Mollets assis', 'Goblet squat'],
+  Dos: ['Tractions', 'Tirage vertical', 'Tirage horizontal poulie', 'Rowing barre', 'Rowing haltère unilatéral', 'Rowing T-bar', 'Rowing machine', 'Pull-over poulie', 'Soulevé de terre', 'Extensions lombaires'],
+  Pectoraux: ['Développé couché barre', 'Développé couché haltères', 'Développé incliné barre', 'Développé incliné haltères', 'Développé décliné', 'Écarté haltères', 'Pec deck (butterfly)', 'Écarté poulie vis-à-vis', 'Pompes'],
+  Épaules: ['Développé militaire', 'Développé haltères assis', 'Développé machine épaules', 'Élévations latérales', 'Élévations latérales poulie', 'Oiseau (élévations arrière)', 'Face pull', 'Shrugs'],
+  Bras: ['Curl barre', 'Curl haltères', 'Curl marteau', 'Curl pupitre', 'Curl poulie', 'Dips', 'Extension triceps poulie', 'Barre au front', 'Extension triceps nuque haltère'],
+  Abdos: ['Crunch', 'Crunch poulie', 'Relevé de jambes suspendu', 'Gainage', 'Russian twist'],
+}
+
+const CATALOG_BY_NAME = new Map<string, Category>(
+  Object.entries(CATALOG).flatMap(([cat, names]) => names.map((n) => [norm(n), cat as Category] as const)),
+)
+
+/** Catégorie devinée d'après le nom (liste d'abord, puis mots-clés), ou null si rien ne correspond. */
 export function guessCategory(name: string): Category | null {
   const n = norm(name)
+  const exact = CATALOG_BY_NAME.get(n)
+  if (exact) return exact
   for (const [cat, re] of RULES) if (re.test(n)) return cat
   return null
 }
