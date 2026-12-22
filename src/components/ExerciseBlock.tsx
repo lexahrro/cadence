@@ -5,9 +5,9 @@ import type { BlockTimer, Exercise, WorkoutSet } from '../data/types'
 import BlockClock from './BlockClock'
 import { formatLoad, formatNum, formatRest } from '../lib/format'
 import { IconCheck, IconX } from './Icons'
+import RestPicker from './RestPicker'
 import Stepper from './Stepper'
 
-export const RESTS = [60, 90, 120, 180]
 export const RPES = [6, 7, 8, 9, 10]
 
 export interface Entry { reps: number; weight: number; restSec: number; rpe: number | null }
@@ -104,13 +104,7 @@ export default function ExerciseBlock({
           <div className="opts">
             <button className={`chip ${exercise.bodyweight ? 'on' : ''}`} onClick={() => setBodyweight(exercise.id, !exercise.bodyweight)}>Poids de corps</button>
           </div>
-          <div className="opts">
-            <span className="muted small" style={{ width: 44 }}>Repos</span>
-            {RESTS.map((r) => (
-              <button key={r} className={`chip ${e.restSec === r ? 'on' : ''}`} onClick={() => patch({ restSec: r })}>{formatRest(r)}</button>
-            ))}
-            {!RESTS.includes(e.restSec) && <button className="chip on">{formatRest(e.restSec)}</button>}
-          </div>
+          <RestPicker value={e.restSec} onChange={(restSec) => patch({ restSec })} />
           <div className="opts">
             <span className="muted small" style={{ width: 44 }}>RPE</span>
             {RPES.map((r) => (

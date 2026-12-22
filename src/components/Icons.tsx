@@ -42,3 +42,9 @@ export const IconSport = ({ sport }: { sport: 'workout' | 'run' | 'tennis' | 'sk
     {sport === 'ski' && <><path d="M3 20l18-8M3 8l9 4M5 3.5l2 4" /><circle cx="16" cy="5" r="1.8" /></>}
   </svg>
 )
+export const IconPause = () => (
+  <svg viewBox="0 0 24 24" width="18" height="18" {...p} strokeWidth={2.4}><path d="M9 6v12M15 6v12" /></svg>
+)
+export const IconPlay = () => (
+  <svg viewBox="0 0 24 24" width="18" height="18" {...p} strokeWidth={2.4}><path d="M8 5.5v13l10-6.5z" /></svg>
+)
