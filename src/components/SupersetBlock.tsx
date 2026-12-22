@@ -4,8 +4,9 @@ import { addRound, deleteSets, lastSetOf, setBodyweight } from '../data/repo'
 import { blockLabel, type BlockTimer, type Exercise, type WorkoutSet } from '../data/types'
 import BlockClock from './BlockClock'
 import { formatLoad, formatNum, formatRest } from '../lib/format'
-import { DEFAULT, RESTS, RPES, toEntry, type Entry } from './ExerciseBlock'
+import { DEFAULT, RPES, toEntry, type Entry } from './ExerciseBlock'
 import { IconCheck, IconX } from './Icons'
+import RestPicker from './RestPicker'
 import Stepper from './Stepper'
 
 const letter = (i: number) => String.fromCharCode(65 + i)
@@ -115,12 +116,8 @@ export default function SupersetBlock({ sessionId, exercises, sets, open, onOpen
               </div>
             </div>
           ))}
-          <div className="opts" style={{ marginTop: 12 }}>
-            <span className="muted small" style={{ width: 44 }}>Repos</span>
-            {RESTS.map((r) => (
-              <button key={r} className={`chip ${restSec === r ? 'on' : ''}`} onClick={() => setRestSec(r)}>{formatRest(r)}</button>
-            ))}
-            {!RESTS.includes(restSec) && <button className="chip on">{formatRest(restSec)}</button>}
+          <div style={{ marginTop: 12 }}>
+            <RestPicker value={restSec} onChange={setRestSec} />
           </div>
           <div className="opts">
             <span className="muted small" style={{ width: 44 }}>RPE</span>
