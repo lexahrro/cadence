@@ -1,7 +1,7 @@
 /**
  * Compte et synchronisation (Supabase). La base locale reste la source principale : l'app marche
  * hors ligne, envoie ses changements dès que possible et récupère ceux faits sur d'autres appareils.
- * - Connexion obligatoire (e-mail + mot de passe, comptes créés dans le dashboard Supabase).
+ * - Connexion obligatoire (e-mail + mot de passe, comptes créés par Alex dans Réglages → Utilisateurs).
  *   Le téléphone mémorise à quel compte appartiennent ses données (OWNER_KEY) : l'app reste
  *   utilisable hors ligne même si la session n'a pas pu être rafraîchie.
  * - Envoi : tout ce dont updatedAt a bougé depuis le dernier envoi réussi (curseur par compte).
@@ -27,6 +27,8 @@ const OWNER_KEY = 'cadence.owner'
 /** Compte d'Alex : seul à voir Balle Jaune (ses identifiants sont dans le relais). */
 export const BJ_OWNER = '37bad6d8-9db4-43f7-a6a3-0233ec6529ef'
 export const isBjOwner = () => localStorage.getItem('cadence.owner') === BJ_OWNER
+/** Alex gère aussi les comptes. Simple affichage : la fonction admin-users vérifie côté serveur. */
+export const isAdmin = isBjOwner
 
 export interface SyncState {
   /** undefined = pas encore vérifié, null = pas de session */

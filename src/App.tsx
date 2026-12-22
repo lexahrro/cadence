@@ -13,12 +13,13 @@ import SettingsAccount from './screens/settings/Account'
 import SettingsFiles from './screens/settings/Files'
 import SettingsBalleJaune from './screens/settings/BalleJaune'
 import SettingsExercises from './screens/settings/Exercises'
+import SettingsUsers from './screens/settings/Users'
 import Tennis from './screens/Tennis'
 import ImportSki from './screens/ImportSki'
 import { ErrorBoundary, GlobalErrors } from './components/ErrorReport'
 import { ConfirmProvider } from './components/Confirm'
 import { useSyncExternalStore } from 'react'
-import { getSyncState, isBjOwner, subscribeSync } from './data/sync'
+import { getSyncState, isAdmin, isBjOwner, subscribeSync } from './data/sync'
 import Login from './screens/Login'
 
 // HashRouter : fonctionne sur n'importe quel hébergeur statique (GitHub Pages compris) sans réécriture d'URL.
@@ -54,6 +55,7 @@ export default function App() {
           <Route path="/settings/account" element={<SettingsAccount />} />
           <Route path="/settings/files" element={<SettingsFiles />} />
           <Route path="/settings/ballejaune" element={isBjOwner() ? <SettingsBalleJaune /> : <Navigate to="/settings" replace />} />
+          <Route path="/settings/users" element={isAdmin() ? <SettingsUsers /> : <Navigate to="/settings" replace />} />
           <Route path="/settings/exercises" element={<SettingsExercises />} />
           <Route path="/tennis" element={isBjOwner() ? <Tennis /> : <Navigate to="/log/tennis" replace />} />
           <Route path="/import-ski" element={<ImportSki />} />

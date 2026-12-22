@@ -36,12 +36,22 @@ automatiquement à l'ouverture suivante.
 
 ## Données
 
-- Tout est stocké localement (IndexedDB via Dexie). Pas de compte, pas de serveur.
+- Tout est stocké localement (IndexedDB via Dexie). Synchronisé avec Supabase (compte obligatoire).
 - **Réglages → Exporter** produit un fichier JSON de sauvegarde ; **Importer** le fusionne
   (utile pour changer de téléphone).
 - Préparation de la synchro (v2) : chaque enregistrement a un `id` UUID, un `updatedAt`
   indexé et une suppression logique (`deletedAt`). Toutes les écritures passent par
   `src/data/repo.ts`, seul endroit à brancher sur Supabase.
+
+## Comptes
+
+Pas d'inscription libre : **Réglages → Utilisateurs** (visible pour le compte d'Alex seulement) crée un
+compte ou donne un nouveau mot de passe, sans envoi d'e-mail. L'écran appelle la fonction Supabase
+`supabase/functions/admin-users`, qui vérifie côté serveur que l'appel vient bien de ce compte.
+
+Mise en ligne (une fois) : `supabase functions deploy admin-users --no-verify-jwt`, ou tableau de bord →
+**Edge Functions → Deploy a new function → Via Editor**, nom `admin-users`, coller `index.ts`, puis
+désactiver **Verify JWT**. Aucun secret à ajouter.
 
 ## Structure
 

@@ -4,8 +4,8 @@ import Header from '../components/Header'
 import { BUILD } from '../components/ErrorReport'
 import { useExercises, useTemplates } from '../data/hooks'
 import { getBjConfig } from '../lib/ballejaune'
-import { getSyncState, isBjOwner, subscribeSync } from '../data/sync'
-import { IconChev, IconList, IconSport, IconTransfer } from '../components/Icons'
+import { getSyncState, isAdmin, isBjOwner, subscribeSync } from '../data/sync'
+import { IconChev, IconList, IconSport, IconTransfer, IconUsers } from '../components/Icons'
 
 function Item({ to, icon, title, sub, count }: { to: string; icon: ReactNode; title: string; sub: string; count?: number }) {
   return (
@@ -36,6 +36,10 @@ export default function Settings() {
       <div className="set-group">
         <Item to="/settings/account" title="Compte" sub={`${who} · ${status}`}
           icon={<span className="set-ico avatar">{who.charAt(0).toUpperCase()}</span>} />
+        {isAdmin() && (
+          <Item to="/settings/users" title="Utilisateurs" sub="Créer un compte, mot de passe oublié"
+            icon={<span className="set-ico"><IconUsers /></span>} />
+        )}
       </div>
 
       <div className="set-group">
