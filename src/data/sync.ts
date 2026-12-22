@@ -1,8 +1,7 @@
 /**
  * Compte et synchronisation (Supabase). La base locale reste la source principale : l'app marche
  * hors ligne, envoie ses changements dès que possible et récupère ceux faits sur d'autres appareils.
- * - Connexion obligatoire (e-mail + mot de passe). Chacun crée son compte ; l'adresse est vérifiée
- *   par un code reçu par e-mail (un code plutôt qu'un lien : un lien s'ouvrirait hors de la PWA).
+ * - Connexion obligatoire (e-mail + mot de passe, comptes créés par Alex dans Réglages → Utilisateurs).
  *   Le téléphone mémorise à quel compte appartiennent ses données (OWNER_KEY) : l'app reste
  *   utilisable hors ligne même si la session n'a pas pu être rafraîchie.
  * - Envoi : tout ce dont updatedAt a bougé depuis le dernier envoi réussi (curseur par compte).
@@ -13,9 +12,8 @@
  * - Déconnexion : envoi de ce qui reste, puis effacement des données du téléphone.
  */
 import { liveQuery } from 'dexie'
-import type { User } from '@supabase/supabase-js'
 import { db } from './db'
-import { importAll, seedCatalogExercises } from './repo'
+import { importAll } from './repo'
 
 const TABLES = ['sessions', 'exercises', 'sets', 'templates'] as const
 type Kind = (typeof TABLES)[number]
@@ -29,6 +27,8 @@ const OWNER_KEY = 'cadence.owner'
 /** Compte d'Alex : seul à voir Balle Jaune (ses identifiants sont dans le relais). */
 export const BJ_OWNER = '37bad6d8-9db4-43f7-a6a3-0233ec6529ef'
 export const isBjOwner = () => localStorage.getItem('cadence.owner') === BJ_OWNER
+/** Alex gère aussi les comptes. Simple affichage : la fonction admin-users vérifie côté serveur. */
+export const isAdmin = isBjOwner
 
 export interface SyncState {
   /** undefined = pas encore vérifié, null = pas de session */
@@ -71,14 +71,8 @@ const writeCursor = (uid: string, patch: Partial<ReturnType<typeof readCursor>>)
 function frMessage(e: unknown) {
   const m = (e as Error)?.message ?? String(e)
   if (/invalid login credentials/i.test(m)) return 'E-mail ou mot de passe incorrect.'
-  if (/email not confirmed/i.test(m)) return 'Adresse e-mail pas encore vérifiée.'
+  if (/email not confirmed/i.test(m)) return 'Compte pas encore confirmé (dashboard Supabase).'
   if (/should be different/i.test(m)) return "Le nouveau mot de passe doit être différent de l'ancien."
-  if (/already registered/i.test(m)) return 'Un compte existe déjà avec cet e-mail.'
-  if (/signups? not allowed|signups are disabled/i.test(m)) return 'Les inscriptions ne sont pas ouvertes pour le moment.'
-  if (/token has expired or is invalid/i.test(m)) return 'Code incorrect ou expiré.'
-  if (/invalid format|email address .* is invalid/i.test(m)) return 'Adresse e-mail invalide.'
-  if (/error sending|not authorized/i.test(m)) return "L'e-mail n'a pas pu être envoyé, réessaie plus tard."
-  if (/weak|easy to guess/i.test(m)) return 'Mot de passe trop simple, choisis-en un autre.'
   if (/password should be at least/i.test(m)) return 'Mot de passe trop court (6 caractères minimum).'
   if (/rate limit|security purposes/i.test(m)) return 'Trop de demandes, réessaie dans quelques minutes.'
   if (/failed to fetch|network|timeout|aborted/i.test(m)) return 'Réseau indisponible, nouvel essai plus tard.'
@@ -220,82 +214,18 @@ async function adopt(uid: string) {
   set({ owner: uid })
 }
 
-/** Mot de passe correct, mais l'adresse n'a pas encore été vérifiée : il faut saisir le code. */
-export class EmailNotConfirmed extends Error {}
-
 export async function signIn(email: string, password: string) {
   const sb = await client()
   const { data, error } = await sb.auth.signInWithPassword({ email: email.trim(), password })
-  if (error) {
-    if (/email not confirmed/i.test(error.message)) throw new EmailNotConfirmed(frMessage(error))
-    throw new Error(frMessage(error))
-  }
-  await openAccount(data.user)
-}
-
-/** Le téléphone passe à ce compte, puis synchronise en arrière-plan. */
-async function openAccount(user: User) {
-  await adopt(user.id)
+  if (error) throw new Error(frMessage(error))
+  await adopt(data.user.id)
   // Téléphone vide (nouvel appareil) : rien à envoyer, inutile de renvoyer ce qu'on va récupérer.
   const empty = (await Promise.all(TABLES.map((t) => db[t].count()))).every((c) => c === 0)
-  if (empty) writeCursor(user.id, { cursor: Date.now() - MARGIN })
-  set({ email: user.email ?? null, firstName: user.user_metadata?.first_name ?? null, weeklyGoal: user.user_metadata?.weekly_goal ?? null, userId: user.id, lastAt: readCursor(user.id).lastAt, error: null })
+  if (empty) writeCursor(data.user.id, { cursor: Date.now() - MARGIN })
+  set({ email: data.user.email ?? null, firstName: data.user.user_metadata?.first_name ?? null, weeklyGoal: data.user.user_metadata?.weekly_goal ?? null, userId: data.user.id, lastAt: readCursor(data.user.id).lastAt, error: null })
   // Nouvel appareil : on récupère tout. L'écran de connexion s'efface tout de suite, les séances
   // apparaissent au fur et à mesure.
   void syncAll()
-}
-
-/** Crée le compte et envoie le code de vérification par e-mail. */
-export async function signUp(email: string, password: string, firstName: string) {
-  const sb = await client()
-  const { data, error } = await sb.auth.signUp({
-    email: email.trim(),
-    password,
-    options: { data: { first_name: firstName.trim() || null } },
-  })
-  if (error) throw new Error(frMessage(error))
-  // Adresse déjà inscrite : Supabase ne renvoie pas d'erreur, mais un utilisateur sans identité.
-  if (data.user?.identities?.length === 0) throw new Error('Un compte existe déjà avec cet e-mail.')
-}
-
-export async function resendSignUpCode(email: string) {
-  const sb = await client()
-  const { error } = await sb.auth.resend({ type: 'signup', email: email.trim() })
-  if (error) throw new Error(frMessage(error))
-}
-
-/**
- * Vérifie le code d'inscription et ouvre le compte. password = celui qui vient d'être saisi : il est
- * réappliqué, car une 2e inscription avant vérification ne remplace pas forcément le premier.
- */
-export async function confirmSignUp(email: string, code: string, password?: string) {
-  const sb = await client()
-  const { data, error } = await sb.auth.verifyOtp({ type: 'signup', email: email.trim(), token: code })
-  if (error) throw new Error(frMessage(error))
-  if (password) await sb.auth.updateUser({ password }) // identique : erreur sans conséquence
-  await openAccount(data.user!)
-  await seedCatalogExercises()
-}
-
-export async function sendResetCode(email: string) {
-  const sb = await client()
-  const { error } = await sb.auth.resetPasswordForEmail(email.trim())
-  if (error) throw new Error(frMessage(error))
-}
-
-/** Mot de passe oublié : vérifie le code, enregistre le nouveau mot de passe et ouvre le compte. */
-export async function resetPassword(email: string, code: string, password: string) {
-  const sb = await client()
-  // Le code ne sert qu'une fois : s'il a déjà été accepté, un nouvel essai ne porte que sur le mot de passe.
-  let user = await currentUser()
-  if (user?.email?.toLowerCase() !== email.trim().toLowerCase()) {
-    const { data, error } = await sb.auth.verifyOtp({ type: 'recovery', email: email.trim(), token: code })
-    if (error) throw new Error(frMessage(error))
-    user = data.user!
-  }
-  const { error } = await sb.auth.updateUser({ password })
-  if (error && !/should be different/i.test(error.message)) throw new Error(frMessage(error))
-  await openAccount(user)
 }
 
 export async function changePassword(password: string) {

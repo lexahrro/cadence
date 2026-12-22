@@ -1,7 +1,6 @@
 import { useState, useSyncExternalStore } from 'react'
-import { changePassword, getSyncState, setFirstName, pullNow, pushNow, signOut, subscribeSync } from '../data/sync'
+import { changePassword, getSyncState, setFirstName, pullNow, pushNow, signIn, signOut, subscribeSync } from '../data/sync'
 import { useConfirm } from './Confirm'
-import AuthForms from './AuthForms'
 import { useNow } from '../lib/useNow'
 
 function ago(ts: number, now: number) {
@@ -41,7 +40,7 @@ export default function SyncCard() {
     return (
       <div className="card">
         <p className="muted small" style={{ marginTop: 0 }}>Session expirée : reconnecte-toi pour reprendre la synchronisation.</p>
-        <AuthForms />
+        <LoginForm />
       </div>
     )
 
@@ -92,5 +91,39 @@ export default function SyncCard() {
       }}>Se déconnecter</button>
       {msg && <p className="small" style={{ marginBottom: 0 }}>{msg}</p>}
     </div>
+  )
+}
+
+/** Formulaire de connexion (écran d'accueil et session expirée). */
+export function LoginForm() {
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+  const submit = async () => {
+    setBusy(true)
+    setMsg('')
+    try {
+      await signIn(email, password)
+    } catch (e) {
+      setMsg((e as Error).message)
+      setBusy(false)
+    }
+  }
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); void submit() }}>
+      <label className="field">
+        <span>Adresse e-mail</span>
+        <input className="input" type="email" inputMode="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
+      </label>
+      <label className="field" style={{ marginTop: 10 }}>
+        <span>Mot de passe</span>
+        <input className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+      </label>
+      <button className="btn primary block" style={{ marginTop: 14 }} disabled={busy || !email.includes('@') || !password}>
+        {busy ? 'Connexion…' : 'Se connecter'}
+      </button>
+      {msg && <p className="small" style={{ marginBottom: 0, color: 'var(--danger)' }}>{msg}</p>}
+    </form>
   )
 }
