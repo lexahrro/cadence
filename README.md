@@ -36,12 +36,24 @@ automatiquement à l'ouverture suivante.
 
 ## Données
 
-- Tout est stocké localement (IndexedDB via Dexie). Pas de compte, pas de serveur.
+- Tout est stocké localement (IndexedDB via Dexie) et synchronisé avec Supabase (compte obligatoire).
 - **Réglages → Exporter** produit un fichier JSON de sauvegarde ; **Importer** le fusionne
   (utile pour changer de téléphone).
 - Préparation de la synchro (v2) : chaque enregistrement a un `id` UUID, un `updatedAt`
   indexé et une suppression logique (`deletedAt`). Toutes les écritures passent par
   `src/data/repo.ts`, seul endroit à brancher sur Supabase.
+
+## Comptes (Supabase Auth)
+
+Chacun crée son compte dans l'app (prénom, e-mail, mot de passe). L'adresse est vérifiée par un code
+reçu par e-mail ; « Mot de passe oublié » utilise aussi un code. Réglages du dashboard, dans cet ordre :
+
+1. **Authentication → Emails → SMTP Settings** : activer un SMTP personnel (celui de Supabase n'écrit
+   qu'aux membres de l'équipe et ne permet pas de modifier les modèles).
+2. **Authentication → Emails → Templates** : coller `supabase/templates/confirmation.html` dans
+   « Confirm signup » et `supabase/templates/recovery.html` dans « Reset password ».
+3. **Authentication → Sign In / Providers** : laisser **Confirm email** activé, puis activer
+   **Allow new users to sign up**.
 
 ## Structure
 

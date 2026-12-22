@@ -30,7 +30,7 @@ export default function App() {
       <ConfirmProvider>
         <div className="app">
           <GlobalErrors />
-          {sync.email === null ? <Login /> : <div className="muted small" style={{ paddingTop: '40vh', textAlign: 'center' }}>Chargement…</div>}
+          {sync.email !== undefined ? <Login /> : <div className="muted small" style={{ paddingTop: '40vh', textAlign: 'center' }}>Chargement…</div>}
         </div>
       </ConfirmProvider>
     )
