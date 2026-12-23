@@ -55,7 +55,7 @@ désactiver **Verify JWT**. Aucun secret à ajouter.
 
 ## Nutrition
 
-Accueil → **Nutrition** : cibles du jour, suivi du poids, objectif et activité. Les informations stables
+Onglet **Nutrition** : cibles du jour, suivi du poids, objectif et activité. Les informations stables
 (naissance, sexe, taille, masse grasse) sont dans **Réglages → Profil**. Calculs dans `src/lib/nutrition.ts`.
 
 - Métabolisme de base : Katch-McArdle si la masse grasse est renseignée, sinon Mifflin-St Jeor ; multiplié

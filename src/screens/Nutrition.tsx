@@ -24,12 +24,12 @@ export default function Nutrition() {
   const [weighing, setWeighing] = useState<WeighIn | 'new' | null>(null)
   // Onglet et jour dans l'adresse : on les retrouve en revenant de l'ajout d'un aliment.
   const [params, setParams] = useSearchParams()
-  if (profile === undefined || !weights) return <Header title="Nutrition" back />
+  if (profile === undefined || !weights) return <Header title="Nutrition" />
 
   if (!profile)
     return (
       <>
-        <Header title="Nutrition" back />
+        <Header title="Nutrition" />
         <div className="card">
           <p style={{ marginTop: 0 }}>Cadence estime ta dépense quotidienne et en déduit tes calories et tes macros selon ton objectif.</p>
           <p className="muted small">C'est une estimation de départ : après 3 semaines de pesées, la cible est corrigée selon l'évolution réelle de ton poids.</p>
@@ -47,7 +47,7 @@ export default function Nutrition() {
 
   return (
     <>
-      <Header title="Nutrition" back />
+      <Header title="Nutrition" />
       <div className="seg full" style={{ marginBottom: 12 }}>
         <button className={tab === 'journal' ? 'on' : ''} onClick={() => go({})}>Journal</button>
         <button className={tab === 'plan' ? 'on' : ''} onClick={() => go({ tab: 'plan' })}>Poids et cibles</button>

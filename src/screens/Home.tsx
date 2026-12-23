@@ -1,15 +1,14 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { getSyncState, isBjOwner, subscribeSync } from '../data/sync'
 import { Link, useNavigate } from 'react-router-dom'
-import { IconGear, IconLogo, IconNutrition, IconSport } from '../components/Icons'
+import { IconGear, IconLogo, IconSport } from '../components/Icons'
 import SessionItem from '../components/SessionItem'
 import Sheet from '../components/Sheet'
-import { sessionTitle, useActiveWorkout, useExercises, useNutrition, useSessions, useSetCounts, useTemplates, useWeights } from '../data/hooks'
+import { sessionTitle, useActiveWorkout, useExercises, useSessions, useSetCounts, useTemplates } from '../data/hooks'
 import { startWorkout } from '../data/repo'
 import { describeBlocks, SPORT_LABEL, SPORTS, type Sport, type Template } from '../data/types'
-import { addDays, dayKey, sinceDay, startOfWeek, todayKey } from '../lib/dates'
+import { addDays, dayKey, sinceDay, startOfWeek } from '../lib/dates'
 import { guard } from '../lib/guard'
-import { currentWeight, formatKcal, targets } from '../lib/nutrition'
 import { importSki, importTennisExtra, importWellpass } from '../lib/ballejaune'
 
 
@@ -51,8 +50,6 @@ export default function Home() {
   const sync = useSyncExternalStore(subscribeSync, getSyncState)
   const firstName = sync.firstName || (isBjOwner() ? 'Alexandre' : '')
   const bj = isBjOwner()
-  const nutrition = useNutrition()
-  const weight = currentWeight(useWeights() ?? [])
 
   const lastLabel = (sp: Sport) => {
     const last = (sessions ?? []).find((s) => s.sport === sp && s.status === 'done')
@@ -100,14 +97,6 @@ export default function Home() {
           </button>
         ))}
       </div>
-
-      <button className="sport-tile wide" style={{ ['--c' as string]: 'var(--nutrition)' }} onClick={() => nav('/nutrition')}>
-        <span className="ic"><IconNutrition /></span>
-        <span>
-          <strong>Nutrition</strong>
-          <small>{nutrition && weight != null ? `${formatKcal(targets(nutrition, weight, todayKey()).kcal)} kcal par jour` : 'Calories, macros et poids'}</small>
-        </span>
-      </button>
 
       <h2 className="section">Cette semaine</h2>
       <div className="kpis four">
