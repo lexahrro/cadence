@@ -15,7 +15,7 @@ import { liveQuery } from 'dexie'
 import { db } from './db'
 import { importAll } from './repo'
 
-const TABLES = ['sessions', 'exercises', 'sets', 'templates'] as const
+const TABLES = ['sessions', 'exercises', 'sets', 'templates', 'weights', 'nutrition'] as const
 type Kind = (typeof TABLES)[number]
 const CHUNK = 500
 /** Marge sur le curseur : une écriture en cours pendant l'envoi sera renvoyée la fois suivante. */
@@ -57,12 +57,12 @@ export const subscribeSync = (l: () => void) => (listeners.add(l), () => listene
 const client = async () => (await import('../lib/supabase')).supabase
 
 const cursorKey = (uid: string) => `cadence.sync.${uid}`
-function readCursor(uid: string): { cursor: number; lastAt: number | null; pulledAt: string | null } {
+function readCursor(uid: string): { cursor: number; lastAt: number | null; pulledAt: string | null; kinds: number } {
   try {
     const c = JSON.parse(localStorage.getItem(cursorKey(uid)) ?? '{}')
-    return { cursor: Number(c.cursor) || 0, lastAt: c.lastAt ?? null, pulledAt: c.pulledAt ?? null }
+    return { cursor: Number(c.cursor) || 0, lastAt: c.lastAt ?? null, pulledAt: c.pulledAt ?? null, kinds: Number(c.kinds) || 0 }
   } catch {
-    return { cursor: 0, lastAt: null, pulledAt: null }
+    return { cursor: 0, lastAt: null, pulledAt: null, kinds: 0 }
   }
 }
 const writeCursor = (uid: string, patch: Partial<ReturnType<typeof readCursor>>) =>
@@ -164,8 +164,11 @@ async function doPull(full: boolean): Promise<number> {
   const user = await currentUser()
   if (!user || user.id !== state.owner) return 0
   const sb = await client()
-  const since = full ? null : readCursor(user.id).pulledAt
-  const out: Record<Kind, unknown[]> = { sessions: [], exercises: [], sets: [], templates: [] }
+  // Une version plus ancienne de l'app ignorait les types qu'elle ne connaissait pas tout en avançant
+  // son curseur : dès que la liste des types s'allonge, on relit tout une fois.
+  const cur = readCursor(user.id)
+  const since = full || cur.kinds < TABLES.length ? null : cur.pulledAt
+  const out: Record<Kind, unknown[]> = { sessions: [], exercises: [], sets: [], templates: [], weights: [], nutrition: [] }
   let n = 0
   let max = since
   for (let from = 0; ; from += 1000) {
@@ -181,7 +184,7 @@ async function doPull(full: boolean): Promise<number> {
     if (!data || data.length < 1000) break
   }
   if (n) await importAll({ app: 'cadence', version: 2, exportedAt: new Date().toISOString(), ...out } as Parameters<typeof importAll>[0])
-  if (max) writeCursor(user.id, { pulledAt: new Date(new Date(max).getTime() - PULL_MARGIN).toISOString() })
+  if (max) writeCursor(user.id, { pulledAt: new Date(new Date(max).getTime() - PULL_MARGIN).toISOString(), kinds: TABLES.length })
   return n
 }
 
@@ -199,7 +202,7 @@ async function syncAll() {
 // ---------- Compte ----------
 
 async function wipeLocal() {
-  await db.transaction('rw', [db.sessions, db.exercises, db.sets, db.templates], async () => {
+  await db.transaction('rw', TABLES.map((t) => db.table(t)), async () => {
     await Promise.all(TABLES.map((t) => db[t].clear()))
   })
   // Réglages propres au compte (Balle Jaune, curseurs…). La session Supabase est gérée par signOut.

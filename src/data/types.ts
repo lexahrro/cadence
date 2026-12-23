@@ -114,3 +114,36 @@ export const describeBlocks = (blocks: Block[], names: Map<string, string>) =>
     .map((b) => b.map((id) => names.get(id)).filter(Boolean).join(' + '))
     .filter(Boolean)
     .join(' · ')
+
+// ---------- Nutrition ----------
+
+/** Pesée : une par jour (id « w:AAAA-MM-JJ », donc pas de doublon entre appareils) */
+export interface WeighIn extends SyncFields {
+  date: string
+  kg: number
+}
+
+export type Goal = 'lose' | 'maintain' | 'gain'
+export const GOAL_LABEL: Record<Goal, string> = { lose: 'Perte', maintain: 'Maintien', gain: 'Prise de masse' }
+
+/** Profil nutrition : un seul enregistrement par compte (id NUTRITION_ID) */
+export interface NutritionProfile extends SyncFields {
+  birthDate: string
+  sex: 'm' | 'f'
+  heightCm: number
+  bodyFatPct: number | null
+  /** Facteur d'activité moyen, séances comprises */
+  activity: number
+  goal: Goal
+  /** Rythme visé en kg par semaine, toujours positif (ignoré en maintien) */
+  rateKg: number
+  /** Correction de la dépense quotidienne, issue des pesées (kcal, cumulée) */
+  adjustKcal: number
+  /** Cibles modifiées à la main ; null = calculées. Les glucides sont toujours le reste. */
+  custom: { kcal: number; proteinG: number; fatG: number } | null
+  /** Début du plan en cours : la tendance du poids est mesurée à partir de ce jour */
+  since: string
+  /** Prochaine vérification de la cible */
+  reviewOn: string
+}
+export const NUTRITION_ID = 'profile'

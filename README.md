@@ -53,6 +53,19 @@ Mise en ligne (une fois) : `supabase functions deploy admin-users --no-verify-jw
 **Edge Functions → Deploy a new function → Via Editor**, nom `admin-users`, coller `index.ts`, puis
 désactiver **Verify JWT**. Aucun secret à ajouter.
 
+## Nutrition
+
+Accueil → **Nutrition** : profil, objectif, cibles du jour et suivi du poids. Calculs dans `src/lib/nutrition.ts`.
+
+- Métabolisme de base : Katch-McArdle si la masse grasse est renseignée, sinon Mifflin-St Jeor ; multiplié
+  par le niveau d'activité moyen (séances comprises, elles n'ajoutent donc pas de calories le jour même).
+- Cibles : dépense ± 1 100 kcal/jour par kg/semaine visé ; 2 g de protéines et 0,9 g de lipides par kg, le
+  reste en glucides. Jamais de proposition sous 1 500 kcal (homme) ou 1 200 kcal (femme).
+- Correction : 3 semaines après le début du plan, avec au moins 9 pesées, la tendance réelle est comparée au
+  rythme prévu ; au-delà de 0,15 kg/semaine d'écart, une correction (250 kcal max) est proposée.
+
+Prérequis : exécuter `supabase/migrations/003_kinds.sql` avant de publier, sinon la synchro est refusée.
+
 ## Structure
 
 ```

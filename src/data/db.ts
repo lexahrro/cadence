@@ -1,11 +1,13 @@
 import Dexie, { type EntityTable } from 'dexie'
-import type { Exercise, Session, Template, WorkoutSet } from './types'
+import type { Exercise, NutritionProfile, Session, Template, WeighIn, WorkoutSet } from './types'
 
 export const db = new Dexie('cadence') as Dexie & {
   sessions: EntityTable<Session, 'id'>
   exercises: EntityTable<Exercise, 'id'>
   sets: EntityTable<WorkoutSet, 'id'>
   templates: EntityTable<Template, 'id'>
+  weights: EntityTable<WeighIn, 'id'>
+  nutrition: EntityTable<NutritionProfile, 'id'>
 }
 
 // updatedAt est indexé partout : la synchro v2 pourra demander "tout ce qui a changé depuis T".
@@ -47,6 +49,12 @@ db.version(3)
     await tx.table('sessions').toCollection().modify(toBlocks)
     await tx.table('templates').toCollection().modify(toBlocks)
   })
+
+// v4 : nutrition (pesées, profil). Nouvelles tables seulement, les autres sont inchangées.
+db.version(4).stores({
+  weights: 'id, date, updatedAt',
+  nutrition: 'id, updatedAt',
+})
 
 export { toBlocks }
 

@@ -4,9 +4,10 @@
  */
 import { db, toBlocks } from './db'
 import type { SlopesDay } from '../lib/slopes'
-import type { Block, BlockTimer, Category, Exercise, Session, Sport, SyncFields, Template, WorkoutSet } from './types'
+import { NUTRITION_ID, type Block, type BlockTimer, type Category, type Exercise, type NutritionProfile, type Session, type Sport, type SyncFields, type Template, type WorkoutSet } from './types'
 import { CATALOG, guessCategory } from '../lib/categories'
-import { todayKey } from '../lib/dates'
+import { addDays, dayKey, todayKey } from '../lib/dates'
+import { REVIEW_DAYS } from '../lib/nutrition'
 
 type New<T> = Omit<T, keyof SyncFields>
 
@@ -398,6 +399,73 @@ export async function deleteTemplate(id: string) {
   await db.templates.update(id, { deletedAt: now, updatedAt: now })
 }
 
+// ---------- Nutrition ----------
+
+/** Enregistre la pesée d'un jour ; remplace celle du même jour s'il y en a une. */
+export async function saveWeight(date: string, kg: number) {
+  const id = `w:${date}`
+  await db.transaction('rw', db.weights, async () => {
+    const now = Date.now()
+    const cur = await db.weights.get(id)
+    await db.weights.put({ id, date, kg: Math.round(kg * 10) / 10, createdAt: cur?.createdAt ?? now, updatedAt: now, deletedAt: null })
+  })
+}
+
+export async function deleteWeight(id: string) {
+  const now = Date.now()
+  await db.weights.update(id, { deletedAt: now, updatedAt: now })
+}
+
+export type ProfileInput = Pick<NutritionProfile, 'birthDate' | 'sex' | 'heightCm' | 'bodyFatPct' | 'activity' | 'goal' | 'rateKg'>
+
+const inDays = (n: number) => dayKey(addDays(new Date(), n))
+/** Nouveau plan : la tendance du poids repart d'aujourd'hui, vérification dans 3 semaines. */
+const newPlan = () => ({ since: todayKey(), reviewOn: inDays(REVIEW_DAYS) })
+
+/**
+ * Crée ou modifie le profil. Si un élément du calcul change, les cibles sont recalculées (cibles
+ * manuelles abandonnées) et un nouveau plan démarre ; la correction issue des pesées n'est gardée
+ * que si seul l'objectif change, car elle corrige l'estimation de la dépense.
+ */
+export async function saveProfile(v: ProfileInput) {
+  await db.transaction('rw', db.nutrition, async () => {
+    const now = Date.now()
+    const cur = await db.nutrition.get(NUTRITION_ID)
+    const old = cur && cur.deletedAt === null ? cur : undefined
+    const body = !old || (['birthDate', 'sex', 'heightCm', 'bodyFatPct', 'activity'] as const).some((k) => old[k] !== v[k])
+    const goal = !old || old.goal !== v.goal || (v.goal !== 'maintain' && old.rateKg !== v.rateKg)
+    await db.nutrition.put({
+      ...(old ?? { adjustKcal: 0, custom: null, ...newPlan() }),
+      ...v,
+      ...(body ? { adjustKcal: 0 } : {}),
+      ...(body || goal ? { custom: null, ...newPlan() } : {}),
+      id: NUTRITION_ID,
+      createdAt: cur?.createdAt ?? now,
+      updatedAt: now,
+      deletedAt: null,
+    })
+  })
+}
+
+/** Cibles modifiées à la main (null = revenir au calcul). Un nouveau plan démarre si les calories changent. */
+export async function saveCustomTargets(custom: NutritionProfile['custom'], kcalChanged: boolean) {
+  await db.nutrition.update(NUTRITION_ID, { custom, ...(kcalChanged ? newPlan() : {}), updatedAt: Date.now() })
+}
+
+/** Correction proposée d'après les pesées : appliquée (nouveau plan), ou refusée (reproposée dans 7 jours). */
+export async function answerReview(delta: number | null) {
+  await db.transaction('rw', db.nutrition, async () => {
+    const p = await db.nutrition.get(NUTRITION_ID)
+    if (!p) return
+    await db.nutrition.update(NUTRITION_ID, {
+      ...(delta === null
+        ? { reviewOn: inDays(7) }
+        : { adjustKcal: p.adjustKcal + delta, custom: p.custom && { ...p.custom, kcal: p.custom.kcal + delta }, ...newPlan() }),
+      updatedAt: Date.now(),
+    })
+  })
+}
+
 // ---------- Sauvegarde ----------
 
 export async function exportAll() {
@@ -409,6 +477,8 @@ export async function exportAll() {
     exercises: await db.exercises.toArray(),
     sets: await db.sets.toArray(),
     templates: await db.templates.toArray(),
+    weights: await db.weights.toArray(),
+    nutrition: await db.nutrition.toArray(),
   }
 }
 
@@ -418,12 +488,15 @@ export async function importAll(data: Awaited<ReturnType<typeof exportAll>>) {
   // Sauvegardes v1 : exerciseIds → blocks
   data.sessions?.forEach(toBlocks)
   data.templates?.forEach(toBlocks)
-  await db.transaction('rw', [db.sessions, db.exercises, db.sets, db.templates], async () => {
+  await db.transaction('rw', [db.sessions, db.exercises, db.sets, db.templates, db.weights, db.nutrition], async () => {
     for (const [table, rows] of [
       [db.sessions, data.sessions],
       [db.exercises, data.exercises],
       [db.sets, data.sets],
       [db.templates, data.templates],
+      // Absents des sauvegardes d'avant la partie nutrition
+      [db.weights, data.weights],
+      [db.nutrition, data.nutrition],
     ] as const) {
       for (const row of rows ?? []) {
         const cur = await (table as any).get(row.id)

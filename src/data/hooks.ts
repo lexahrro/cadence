@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from './db'
-import type { Exercise, Session, Template } from './types'
+import { NUTRITION_ID, type Exercise, type Session, type Template, type WeighIn } from './types'
 
 const alive = <T extends { deletedAt: number | null }>(rows: T[]) => rows.filter((r) => r.deletedAt === null)
 
@@ -32,6 +32,17 @@ export const useSetCounts = () =>
       if (s.deletedAt === null) m.set(s.sessionId, (m.get(s.sessionId) ?? 0) + 1)
     })
     return m
+  }, [])
+
+/** Pesées, de la plus ancienne à la plus récente */
+export const useWeights = () =>
+  useLiveQuery(async () => alive(await db.weights.orderBy('date').toArray()), [], undefined as WeighIn[] | undefined)
+
+/** Profil nutrition : undefined = chargement, null = pas encore rempli */
+export const useNutrition = () =>
+  useLiveQuery(async () => {
+    const p = await db.nutrition.get(NUTRITION_ID)
+    return p && p.deletedAt === null ? p : null
   }, [])
 
 /** Titre affiché d'une séance : nom du modèle pour la muscu */
