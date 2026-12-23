@@ -12,6 +12,7 @@
   --run: #d9b26f;
   --tennis: #b5cf7a;
   --ski: #8fb3e0;
+  --nutrition: #d6a0c4;
   --radius: 14px;
   --tab-h: 64px;
   --safe-b: env(safe-area-inset-bottom, 0px);
@@ -292,3 +293,23 @@ textarea.input { min-height: 96px; resize: vertical; }
 .filter-chips .cat-pill { flex: none; min-height: 36px; border-radius: 18px; padding: 0 14px; }
 /* Hauteur fixe : la liste filtrée ne fait pas sauter les pastilles sous le doigt */
 .sheet.tall { height: 75vh; }
+
+/* ----- Nutrition ----- */
+.sport-tile.wide { width: 100%; min-height: 0; flex-direction: row; align-items: center; justify-content: flex-start; margin-top: 10px; }
+.sport-tile.wide .ic { flex: none; }
+.macros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.macros .v { font-size: 20px; font-weight: 650; }
+.facts > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; }
+.facts > div:first-child { padding-top: 0; }
+.facts > div:last-child { padding-bottom: 0; }
+.facts > div + div { border-top: 1px solid var(--line); }
+.facts small { display: block; font-size: 12px; color: var(--muted); }
+.facts b { font-weight: 600; white-space: nowrap; }
+.notice { margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: rgba(217,178,111,.12); color: #e6c78f; }
+.err { color: var(--danger); font-size: 12px; }
+.weight-chart { display: block; width: 100%; touch-action: pan-y; }
+.weight-chart text { font-size: 11px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+.key-line { width: 14px; height: 2px; border-radius: 1px; background: var(--nutrition); }
+/* Valeur saisie bien distincte du texte d'exemple (le libellé .field est grisé) */
+.input { color: var(--text); }
+.input::placeholder { color: var(--muted); opacity: 0.6; }

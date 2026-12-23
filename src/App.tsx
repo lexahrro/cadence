@@ -15,6 +15,8 @@ import SettingsBalleJaune from './screens/settings/BalleJaune'
 import SettingsExercises from './screens/settings/Exercises'
 import SettingsUsers from './screens/settings/Users'
 import Tennis from './screens/Tennis'
+import Nutrition from './screens/Nutrition'
+import NutritionProfile from './screens/NutritionProfile'
 import ImportSki from './screens/ImportSki'
 import { ErrorBoundary, GlobalErrors } from './components/ErrorReport'
 import { ConfirmProvider } from './components/Confirm'
@@ -58,6 +60,8 @@ export default function App() {
           <Route path="/settings/users" element={isAdmin() ? <SettingsUsers /> : <Navigate to="/settings" replace />} />
           <Route path="/settings/exercises" element={<SettingsExercises />} />
           <Route path="/tennis" element={isBjOwner() ? <Tennis /> : <Navigate to="/log/tennis" replace />} />
+          <Route path="/nutrition" element={<Nutrition />} />
+          <Route path="/nutrition/profile" element={<NutritionProfile />} />
           <Route path="/import-ski" element={<ImportSki />} />
           <Route path="*" element={<Home />} />
         </Routes>
