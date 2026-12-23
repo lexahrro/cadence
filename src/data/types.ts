@@ -147,3 +147,48 @@ export interface NutritionProfile extends SyncFields {
   reviewOn: string
 }
 export const NUTRITION_ID = 'profile'
+
+// ---------- Journal alimentaire ----------
+
+export const MEALS = ['breakfast', 'lunch', 'dinner', 'snack'] as const
+export type Meal = (typeof MEALS)[number]
+export const MEAL_LABEL: Record<Meal, string> = { breakfast: 'Petit-déjeuner', lunch: 'Déjeuner', dinner: 'Dîner', snack: 'Collations' }
+
+/** Calories (kcal), protéines, glucides et lipides (g) */
+export interface Macros { kcal: number; p: number; c: number; f: number }
+
+export interface FoodBase {
+  name: string
+  brand: string
+  unit: 'g' | 'ml'
+  /** Valeurs pour 100 g ou 100 ml */
+  per100: Macros
+  /** Poids d'une portion (g ou ml), si connu */
+  portion: number | null
+}
+
+/**
+ * Aliment déjà utilisé, créé ou corrigé sur ce compte. L'id dit d'où il vient :
+ * « cq:<code> » Ciqual, « bc:<code-barres> » produit emballé, « me:<uuid> » aliment personnel.
+ */
+export interface Food extends SyncFields, FoodBase {
+  /** 'me' = créé ou corrigé à la main : n'est plus remplacé par les données d'origine */
+  source: 'ciqual' | 'off' | 'me'
+}
+
+/** Aliment consommé ou membre d'un repas enregistré : copie des valeurs, l'historique ne bouge plus. */
+export interface FoodItem extends FoodBase {
+  foodId: string
+  /** Quantité en g ou ml */
+  qty: number
+}
+
+export interface FoodEntry extends SyncFields, FoodItem {
+  date: string
+  meal: Meal
+}
+
+export interface SavedMeal extends SyncFields {
+  name: string
+  items: FoodItem[]
+}

@@ -67,6 +67,20 @@ Accueil → **Nutrition** : cibles du jour, suivi du poids, objectif et activit�
 
 Prérequis : exécuter `supabase/migrations/003_kinds.sql` avant de publier, sinon la synchro est refusée.
 
+### Journal alimentaire
+
+Quatre repas par jour, avec les calories et macros restantes. Chaque ligne du journal garde une copie des
+valeurs : corriger un aliment ne change pas le passé.
+
+- **Aliments courants** : table Ciqual 2025 de l'Anses (`src/data/ciqual.json`, disponible hors ligne),
+  générée par `scripts/make-ciqual.py`. Source à citer : « Anses. 2025. Table de composition nutritionnelle
+  des aliments Ciqual ».
+- **Produits emballés** : Open Food Facts (licence ODbL), appelé directement depuis l'app. Recherche lancée
+  sur demande seulement (limite : 10 recherches et 15 produits par minute). Un produit déjà utilisé reste
+  disponible hors ligne.
+- **Code-barres** : lecteur du navigateur sur Android, sinon décodeur embarqué (`barcode-detector`), chargé
+  seulement si besoin.
+
 ## Structure
 
 ```

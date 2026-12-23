@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie'
-import type { Exercise, NutritionProfile, Session, Template, WeighIn, WorkoutSet } from './types'
+import type { Exercise, Food, FoodEntry, NutritionProfile, SavedMeal, Session, Template, WeighIn, WorkoutSet } from './types'
 
 export const db = new Dexie('cadence') as Dexie & {
   sessions: EntityTable<Session, 'id'>
@@ -8,6 +8,9 @@ export const db = new Dexie('cadence') as Dexie & {
   templates: EntityTable<Template, 'id'>
   weights: EntityTable<WeighIn, 'id'>
   nutrition: EntityTable<NutritionProfile, 'id'>
+  foods: EntityTable<Food, 'id'>
+  entries: EntityTable<FoodEntry, 'id'>
+  meals: EntityTable<SavedMeal, 'id'>
 }
 
 // updatedAt est indexé partout : la synchro v2 pourra demander "tout ce qui a changé depuis T".
@@ -54,6 +57,13 @@ db.version(3)
 db.version(4).stores({
   weights: 'id, date, updatedAt',
   nutrition: 'id, updatedAt',
+})
+
+// v5 : journal alimentaire (aliments, entrées du journal, repas enregistrés). Nouvelles tables seulement.
+db.version(5).stores({
+  foods: 'id, updatedAt',
+  entries: 'id, date, updatedAt',
+  meals: 'id, name, updatedAt',
 })
 
 export { toBlocks }
