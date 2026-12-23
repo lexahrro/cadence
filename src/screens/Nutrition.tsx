@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useConfirm } from '../components/Confirm'
 import Header from '../components/Header'
 import { IconChev } from '../components/Icons'
+import Journal from '../components/Journal'
 import Sheet from '../components/Sheet'
 import WeightChart from '../components/WeightChart'
 import { useNutrition, useWeights } from '../data/hooks'
@@ -21,6 +22,8 @@ export default function Nutrition() {
   const weights = useWeights()
   const [editTargets, setEditTargets] = useState(false)
   const [weighing, setWeighing] = useState<WeighIn | 'new' | null>(null)
+  // Onglet et jour dans l'adresse : on les retrouve en revenant de l'ajout d'un aliment.
+  const [params, setParams] = useSearchParams()
   if (profile === undefined || !weights) return <Header title="Nutrition" back />
 
   if (!profile)
@@ -37,10 +40,26 @@ export default function Nutrition() {
 
   const today = todayKey()
   const kg = currentWeight(weights)
+  const tab = params.get('tab') === 'plan' ? 'plan' : 'journal'
+  const day = params.get('date') ?? ''
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(day) && day <= today ? day : today
+  const go = (p: Record<string, string>) => setParams(p, { replace: true })
 
   return (
     <>
       <Header title="Nutrition" back />
+      <div className="seg full" style={{ marginBottom: 12 }}>
+        <button className={tab === 'journal' ? 'on' : ''} onClick={() => go({})}>Journal</button>
+        <button className={tab === 'plan' ? 'on' : ''} onClick={() => go({ tab: 'plan' })}>Poids et cibles</button>
+      </div>
+      {tab === 'journal' ? (
+        <>
+          {review(profile, weights, today).state === 'propose' && (
+            <button className="list-item" style={{ marginBottom: 12 }} onClick={() => go({ tab: 'plan' })}><span className="grow">Une correction de ta cible est proposée</span><IconChev /></button>
+          )}
+          <Journal date={date} onDate={(d) => go(d === today ? {} : { date: d })} targets={kg == null ? null : targets(profile, kg, today)} />
+        </>
+      ) : <>
       {kg == null ? (
         <>
           <div className="card">Ajoute une pesée pour calculer tes cibles.</div>
@@ -51,6 +70,7 @@ export default function Nutrition() {
           <Weight weights={weights} today={today} onWeigh={setWeighing} />
         </Plan>
       )}
+      </>}
 
       {editTargets && kg != null && <TargetsSheet profile={profile} kg={kg} today={today} onClose={() => setEditTargets(false)} />}
       {weighing && <WeighSheet weights={weights} edit={weighing === 'new' ? null : weighing} today={today} onClose={() => setWeighing(null)} />}

@@ -15,7 +15,7 @@ import { liveQuery } from 'dexie'
 import { db } from './db'
 import { importAll } from './repo'
 
-const TABLES = ['sessions', 'exercises', 'sets', 'templates', 'weights', 'nutrition'] as const
+const TABLES = ['sessions', 'exercises', 'sets', 'templates', 'weights', 'nutrition', 'foods', 'entries', 'meals'] as const
 type Kind = (typeof TABLES)[number]
 const CHUNK = 500
 /** Marge sur le curseur : une écriture en cours pendant l'envoi sera renvoyée la fois suivante. */
@@ -168,7 +168,7 @@ async function doPull(full: boolean): Promise<number> {
   // son curseur : dès que la liste des types s'allonge, on relit tout une fois.
   const cur = readCursor(user.id)
   const since = full || cur.kinds < TABLES.length ? null : cur.pulledAt
-  const out: Record<Kind, unknown[]> = { sessions: [], exercises: [], sets: [], templates: [], weights: [], nutrition: [] }
+  const out: Record<Kind, unknown[]> = { sessions: [], exercises: [], sets: [], templates: [], weights: [], nutrition: [], foods: [], entries: [], meals: [] }
   let n = 0
   let max = since
   for (let from = 0; ; from += 1000) {

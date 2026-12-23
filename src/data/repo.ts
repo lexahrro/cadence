@@ -4,10 +4,11 @@
  */
 import { db, toBlocks } from './db'
 import type { SlopesDay } from '../lib/slopes'
-import { NUTRITION_ID, type Block, type BlockTimer, type Category, type Exercise, type NutritionProfile, type Session, type Sport, type SyncFields, type Template, type WorkoutSet } from './types'
+import { NUTRITION_ID, type Block, type BlockTimer, type Category, type Exercise, type Food, type FoodEntry, type FoodItem, type Meal, type NutritionProfile, type SavedMeal, type Session, type Sport, type SyncFields, type Template, type WorkoutSet } from './types'
 import { CATALOG, guessCategory } from '../lib/categories'
 import { addDays, dayKey, todayKey } from '../lib/dates'
 import { REVIEW_DAYS } from '../lib/nutrition'
+import type { FoodDraft } from '../lib/food'
 
 type New<T> = Omit<T, keyof SyncFields>
 
@@ -466,6 +467,57 @@ export async function answerReview(delta: number | null) {
   })
 }
 
+// ---------- Journal alimentaire ----------
+
+export const getFood = async (id: string) => {
+  const f = await db.foods.get(id)
+  return alive(f) ? f : undefined
+}
+
+/** Garde un aliment sur le compte (récents, hors ligne). Un aliment créé ou corrigé à la main n'est pas écrasé par sa source. */
+export async function saveFood(f: FoodDraft) {
+  await db.transaction('rw', db.foods, async () => {
+    const now = Date.now()
+    const cur = await db.foods.get(f.id)
+    if (alive(cur) && cur.source === 'me' && f.source !== 'me') return
+    const { id, source, name, brand, unit, per100, portion } = f
+    const next = { id, source, name, brand, unit, per100, portion }
+    if (alive(cur) && JSON.stringify(next) === JSON.stringify({ id: cur.id, source: cur.source, name: cur.name, brand: cur.brand, unit: cur.unit, per100: cur.per100, portion: cur.portion })) return
+    await db.foods.put({ ...next, createdAt: cur?.createdAt ?? now, updatedAt: now, deletedAt: null } satisfies Food)
+  })
+}
+
+export async function deleteFood(id: string) {
+  const now = Date.now()
+  await db.foods.update(id, { deletedAt: now, updatedAt: now })
+}
+
+const toItem = ({ foodId, name, brand, unit, per100, portion, qty }: FoodItem): FoodItem => ({ foodId, name, brand, unit, per100: { ...per100 }, portion, qty })
+
+export async function addEntries(date: string, meal: Meal, items: FoodItem[]) {
+  const now = Date.now()
+  // createdAt décalé d'une milliseconde pour garder l'ordre
+  await db.entries.bulkAdd(items.map((it, i) => ({ ...stamp<FoodEntry>({ ...toItem(it), date, meal }), createdAt: now + i })))
+}
+
+export async function updateEntry(id: string, patch: Partial<Pick<FoodEntry, 'qty' | 'meal'>>) {
+  await db.entries.update(id, { ...patch, updatedAt: Date.now() })
+}
+
+export async function deleteEntry(id: string) {
+  const now = Date.now()
+  await db.entries.update(id, { deletedAt: now, updatedAt: now })
+}
+
+export async function saveMeal(name: string, items: FoodItem[]) {
+  await db.meals.add(stamp<SavedMeal>({ name: name.trim(), items: items.map(toItem) }))
+}
+
+export async function deleteMeal(id: string) {
+  const now = Date.now()
+  await db.meals.update(id, { deletedAt: now, updatedAt: now })
+}
+
 // ---------- Sauvegarde ----------
 
 export async function exportAll() {
@@ -479,6 +531,9 @@ export async function exportAll() {
     templates: await db.templates.toArray(),
     weights: await db.weights.toArray(),
     nutrition: await db.nutrition.toArray(),
+    foods: await db.foods.toArray(),
+    entries: await db.entries.toArray(),
+    meals: await db.meals.toArray(),
   }
 }
 
@@ -488,7 +543,7 @@ export async function importAll(data: Awaited<ReturnType<typeof exportAll>>) {
   // Sauvegardes v1 : exerciseIds → blocks
   data.sessions?.forEach(toBlocks)
   data.templates?.forEach(toBlocks)
-  await db.transaction('rw', [db.sessions, db.exercises, db.sets, db.templates, db.weights, db.nutrition], async () => {
+  await db.transaction('rw', [db.sessions, db.exercises, db.sets, db.templates, db.weights, db.nutrition, db.foods, db.entries, db.meals], async () => {
     for (const [table, rows] of [
       [db.sessions, data.sessions],
       [db.exercises, data.exercises],
@@ -497,6 +552,9 @@ export async function importAll(data: Awaited<ReturnType<typeof exportAll>>) {
       // Absents des sauvegardes d'avant la partie nutrition
       [db.weights, data.weights],
       [db.nutrition, data.nutrition],
+      [db.foods, data.foods],
+      [db.entries, data.entries],
+      [db.meals, data.meals],
     ] as const) {
       for (const row of rows ?? []) {
         const cur = await (table as any).get(row.id)

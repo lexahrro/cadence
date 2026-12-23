@@ -51,6 +51,9 @@ export const IconSport = ({ sport }: { sport: 'workout' | 'run' | 'tennis' | 'sk
 export const IconNutrition = () => (
   <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" {...s}><path d="M12 7.5C10.5 6 5 5.8 5 12c0 4.5 3 8.5 5 8.5 1 0 1.3-.5 2-.5s1 .5 2 .5c2 0 5-4 5-8.5 0-6.2-5.5-6-7-4.5zM12 7.5c0-2.5 1.2-4 3.5-4.5" /></svg>
 )
+export const IconBarcode = () => (
+  <svg viewBox="0 0 24 24" width="22" height="22" {...p}><path d="M3.5 8V5.5A2 2 0 0 1 5.5 3.5H8M16 3.5h2.5a2 2 0 0 1 2 2V8M20.5 16v2.5a2 2 0 0 1-2 2H16M8 20.5H5.5a2 2 0 0 1-2-2V16M7.5 8v8M10.5 8v8M13.5 8v8M16.5 8v8" /></svg>
+)
 export const IconPause = () => (
   <svg viewBox="0 0 24 24" width="18" height="18" {...p} strokeWidth={2.4}><path d="M9 6v12M15 6v12" /></svg>
 )

@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from './db'
-import { NUTRITION_ID, type Exercise, type Session, type Template, type WeighIn } from './types'
+import { NUTRITION_ID, type Exercise, type Food, type FoodEntry, type SavedMeal, type Session, type Template, type WeighIn } from './types'
 
 const alive = <T extends { deletedAt: number | null }>(rows: T[]) => rows.filter((r) => r.deletedAt === null)
 
@@ -44,6 +44,25 @@ export const useNutrition = () =>
     const p = await db.nutrition.get(NUTRITION_ID)
     return p && p.deletedAt === null ? p : null
   }, [])
+
+/** Journal d'un jour, dans l'ordre d'ajout */
+export const useEntries = (date: string) =>
+  useLiveQuery(
+    async () => alive(await db.entries.where('date').equals(date).toArray()).sort((a, b) => a.createdAt - b.createdAt),
+    [date],
+    undefined as FoodEntry[] | undefined,
+  )
+
+/** Entrées récentes (la plus récente d'abord), pour les aliments récents et la copie d'un repas */
+export const useRecentEntries = () =>
+  useLiveQuery(
+    async () => alive(await db.entries.orderBy('date').reverse().limit(400).toArray()).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt),
+    [],
+    undefined as FoodEntry[] | undefined,
+  )
+
+export const useFoods = () => useLiveQuery(async () => alive(await db.foods.toArray()), [], undefined as Food[] | undefined)
+export const useSavedMeals = () => useLiveQuery(async () => alive(await db.meals.orderBy('name').toArray()), [], undefined as SavedMeal[] | undefined)
 
 /** Titre affiché d'une séance : nom du modèle pour la muscu */
 export function sessionTitle(s: Session, templates?: Template[]) {
