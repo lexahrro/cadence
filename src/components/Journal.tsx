@@ -48,7 +48,7 @@ export default function Journal({ date, onDate, targets: t }: { date: string; on
                   <div key={l}>
                     <div className="v num">{Math.abs(r)} g</div>
                     <div className="muted small">{l}</div>
-                    <div className="muted num" style={{ fontSize: 12 }}>{r >= 0 ? 'restants' : 'au-dessus'}<br />{Math.round(v)} / {max} g</div>
+                    <div className="muted num" style={{ fontSize: 12 }}>{r < 0 ? 'au-dessus' : l === 'Protéines' ? 'restantes' : 'restants'}<br />{Math.round(v)} / {max} g</div>
                     <Bar value={v} max={max} />
                   </div>
                 )
