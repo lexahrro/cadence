@@ -105,6 +105,14 @@ export function parseOff(p: any): OffProduct | null {
   }
 }
 
+class HttpError extends Error {
+  status: number
+  constructor(status: number) {
+    super(`Open Food Facts : erreur ${status}.`)
+    this.status = status
+  }
+}
+
 async function getJson(url: string) {
   let r: Response
   try {
@@ -114,7 +122,7 @@ async function getJson(url: string) {
   }
   if (r.status === 404) return null
   if (r.status === 429 || r.status === 503) throw new Error('Trop de recherches d’affilée : réessaie dans une minute.')
-  if (!r.ok) throw new Error(`Open Food Facts : erreur ${r.status}.`)
+  if (!r.ok) throw new HttpError(r.status)
   return r.json().catch(() => { throw new Error('Réponse illisible d’Open Food Facts.') })
 }
 
@@ -127,8 +135,13 @@ export async function offProduct(code: string) {
 /** Recherche par nom, produits vendus en France. Lancée sur demande seulement (10 recherches/min autorisées). */
 export async function offSearch(query: string) {
   // Caractères de syntaxe du moteur retirés : la saisie est du texte simple.
-  const q = `${query.replace(/[^\p{L}\p{N}%' ]+/gu, ' ').trim()} countries_tags:"en:france"`
-  const j = await getJson(`https://search.openfoodfacts.org/search?${new URLSearchParams({ q, langs: 'fr', page_size: '30', fields: FIELDS })}`)
+  const text = query.replace(/[^\p{L}\p{N}%' ]+/gu, ' ').trim()
+  const search = (q: string) => getJson(`https://search.openfoodfacts.org/search?${new URLSearchParams({ q, langs: 'fr', page_size: '30', fields: FIELDS })}`)
+  // Le moteur renomme parfois ses champs et répond alors 400 : mieux vaut une recherche sans filtre de pays que rien.
+  const j = await search(`${text} countries:"en:france"`).catch((e) => {
+    if (e instanceof HttpError && e.status === 400) return search(text)
+    throw e
+  })
   const seen = new Set<string>()
   return ((j?.hits ?? []) as unknown[]).map(parseOff).filter((x): x is OffProduct => {
     if (!x?.food.name) return false
