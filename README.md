@@ -55,7 +55,8 @@ désactiver **Verify JWT**. Aucun secret à ajouter.
 
 ## Nutrition
 
-Accueil → **Nutrition** : profil, objectif, cibles du jour et suivi du poids. Calculs dans `src/lib/nutrition.ts`.
+Accueil → **Nutrition** : cibles du jour, suivi du poids, objectif et activité. Les informations stables
+(naissance, sexe, taille, masse grasse) sont dans **Réglages → Profil**. Calculs dans `src/lib/nutrition.ts`.
 
 - Métabolisme de base : Katch-McArdle si la masse grasse est renseignée, sinon Mifflin-St Jeor ; multiplié
   par le niveau d'activité moyen (séances comprises, elles n'ajoutent donc pas de calories le jour même).
