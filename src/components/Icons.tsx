@@ -15,6 +15,9 @@ export const IconList = () => (
 export const IconTransfer = () => (
   <svg viewBox="0 0 24 24" {...p}><path d="M7 4v13M3.5 13.5 7 17l3.5-3.5M17 20V7M13.5 10.5 17 7l3.5 3.5" /></svg>
 )
+export const IconUser = () => (
+  <svg viewBox="0 0 24 24" {...p}><circle cx="12" cy="8" r="4" /><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0" /></svg>
+)
 export const IconUsers = () => (
   <svg viewBox="0 0 24 24" {...p}><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.5a6.5 6.5 0 0 1 3 5.5" /></svg>
 )

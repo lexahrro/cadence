@@ -2,10 +2,10 @@ import { useSyncExternalStore, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import Header from '../components/Header'
 import { BUILD } from '../components/ErrorReport'
-import { useExercises, useTemplates } from '../data/hooks'
+import { useExercises, useNutrition, useTemplates } from '../data/hooks'
 import { getBjConfig } from '../lib/ballejaune'
 import { getSyncState, isAdmin, isBjOwner, subscribeSync } from '../data/sync'
-import { IconChev, IconList, IconSport, IconTransfer, IconUsers } from '../components/Icons'
+import { IconChev, IconList, IconSport, IconTransfer, IconUser, IconUsers } from '../components/Icons'
 
 function Item({ to, icon, title, sub, count }: { to: string; icon: ReactNode; title: string; sub: string; count?: number }) {
   return (
@@ -25,6 +25,7 @@ export default function Settings() {
   const s = useSyncExternalStore(subscribeSync, getSyncState)
   const exercises = useExercises()
   const templates = useTemplates()
+  const profile = useNutrition()
   const who = s.firstName || s.email || 'Compte'
   const status = s.email === null ? 'Session expirée' : s.error ? 'Erreur de synchro' : 'Synchronisé'
   const bjOk = !!getBjConfig().url
@@ -36,6 +37,8 @@ export default function Settings() {
       <div className="set-group">
         <Item to="/settings/account" title="Compte" sub={`${who} · ${status}`}
           icon={<span className="set-ico avatar">{who.charAt(0).toUpperCase()}</span>} />
+        <Item to="/settings/profile" title="Profil" sub={profile === null ? 'À compléter' : 'Naissance, sexe, taille, masse grasse'}
+          icon={<span className="set-ico"><IconUser /></span>} />
         {isAdmin() && (
           <Item to="/settings/users" title="Utilisateurs" sub="Créer un compte, mot de passe oublié"
             icon={<span className="set-ico"><IconUsers /></span>} />

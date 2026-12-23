@@ -107,7 +107,10 @@ function Plan({ profile: p, weights, kg, today, onEdit, children }: { profile: N
         </div>
       </div>
       <Link to="/nutrition/profile" className="list-item" style={{ marginTop: 10 }}>
-        <span className="grow">Profil et objectif</span><IconChev />
+        <span className="grow">Objectif et activité</span><IconChev />
+      </Link>
+      <Link to="/settings/profile" className="list-item">
+        <span className="grow">Profil <span className="muted small">· taille, masse grasse…</span></span><IconChev />
       </Link>
     </>
   )

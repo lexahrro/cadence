@@ -12,15 +12,25 @@ import { ACTIVITIES, ageAt, currentWeight, formatKcal, targets, warnings } from 
 
 const DEFAULT_RATE: Record<Goal, number> = { lose: 0.5, maintain: 0, gain: 0.25 }
 
-/** Profil et objectif : création (première ouverture) et modification. */
-export default function NutritionProfile() {
+/**
+ * Deux écrans pour un seul enregistrement : « body » (Réglages → Profil : ce qui décrit la personne) et
+ * « plan » (Nutrition → Objectif et activité). Au premier remplissage, tout est demandé d'un coup.
+ */
+type Part = 'body' | 'plan'
+const TITLE: Record<Part, string> = { body: 'Profil', plan: 'Objectif et activité' }
+
+export default function NutritionProfile({ part }: { part: Part }) {
   const profile = useNutrition()
   const weights = useWeights()
-  if (profile === undefined || !weights) return <Header title="Profil et objectif" back />
-  return <ProfileForm profile={profile} weights={weights} />
+  if (profile === undefined || !weights) return <Header title={TITLE[part]} back />
+  return <ProfileForm profile={profile} weights={weights} part={part} />
 }
 
-function ProfileForm({ profile, weights }: { profile: Profile | null; weights: WeighIn[] }) {
+function ProfileForm({ profile, weights, part }: { profile: Profile | null; weights: WeighIn[]; part: Part }) {
+  // Figé à l'ouverture : l'écran ne doit pas changer de forme au moment de l'enregistrement.
+  const [first] = useState(!profile)
+  const showBody = first || part === 'body'
+  const showPlan = first || part === 'plan'
   const nav = useNavigate()
   const today = todayKey()
   const [birthDate, setBirthDate] = useState(profile?.birthDate ?? '')
@@ -47,7 +57,7 @@ function ProfileForm({ profile, weights }: { profile: Profile | null; weights: W
     fat: fat.trim() && (bodyFatPct == null || bodyFatPct < 3 || bodyFatPct > 60) ? 'Entre 3 et 60 %' : '',
   }
   const input: ProfileInput | null =
-    age != null && sex && heightCm != null && kg != null && activity != null && goal && !Object.values(errors).some(Boolean)
+    age != null && sex && heightCm != null && (kg != null || !first) && activity != null && goal && !Object.values(errors).some(Boolean)
       ? { birthDate, sex, heightCm, bodyFatPct, activity, goal, rateKg: rate }
       : null
   // Aperçu avec les mêmes calculs que l'écran principal (sans cibles manuelles)
@@ -62,12 +72,12 @@ function ProfileForm({ profile, weights }: { profile: Profile | null; weights: W
     setRate(profile?.goal === g ? profile.rateKg : DEFAULT_RATE[g])
   }
   const save = async () => {
-    if (!input || kg == null) return
+    if (!input) return
     setBusy(true)
     try {
-      if (known == null) await guard(saveWeight(today, kg), 'pesée')
+      if (known == null && kg != null) await guard(saveWeight(today, kg), 'pesée')
       await guard(saveProfile(input), 'profil')
-      if (profile) nav(-1)
+      if (!first) nav(-1)
       else nav('/nutrition', { replace: true })
     } finally {
       setBusy(false)
@@ -76,8 +86,9 @@ function ProfileForm({ profile, weights }: { profile: Profile | null; weights: W
 
   return (
     <>
-      <Header title="Profil et objectif" back />
+      <Header title={first ? 'Profil et objectif' : TITLE[part]} back />
       <form onSubmit={(e) => { e.preventDefault(); void save() }}>
+        {showBody && <>
         <div className="grid2">
           <label className="field">
             <span>Date de naissance</span>
@@ -113,7 +124,10 @@ function ProfileForm({ profile, weights }: { profile: Profile | null; weights: W
           </label>
         </div>
 
-        <h2 className="section">Activité moyenne, séances comprises</h2>
+        </>}
+
+        {showPlan && <>
+        <h2 className="section" style={first ? undefined : { marginTop: 0 }}>Activité moyenne, séances comprises</h2>
         {ACTIVITIES.map((a) => (
           <button key={a.factor} type="button" aria-pressed={activity === a.factor} className={`pick${activity === a.factor ? ' on' : ''}`} onClick={() => setActivity(a.factor)}>
             <strong>{a.label}</strong>
@@ -134,6 +148,8 @@ function ProfileForm({ profile, weights }: { profile: Profile | null; weights: W
           </div>
         )}
 
+        </>}
+
         {preview && kg != null && (
           <>
             <div className="computed">
@@ -143,7 +159,8 @@ function ProfileForm({ profile, weights }: { profile: Profile | null; weights: W
             <Warnings list={warnings(preview, kg, today)} />
           </>
         )}
-        {profile?.custom && <p className="muted small">Changer le profil ou l'objectif remplace les cibles que tu as modifiées.</p>}
+        {profile?.custom && <p className="muted small">Un changement ici remplace les cibles que tu as modifiées.</p>}
+        {!!profile?.adjustKcal && <p className="muted small">{showBody ? 'Un changement ici' : "Changer l'activité"} efface la correction issue de tes pesées ; elle sera recalculée après 3 semaines.</p>}
         <button className="btn primary block" style={{ marginTop: 20 }} disabled={!input || busy}>Enregistrer</button>
       </form>
     </>

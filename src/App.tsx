@@ -61,7 +61,8 @@ export default function App() {
           <Route path="/settings/exercises" element={<SettingsExercises />} />
           <Route path="/tennis" element={isBjOwner() ? <Tennis /> : <Navigate to="/log/tennis" replace />} />
           <Route path="/nutrition" element={<Nutrition />} />
-          <Route path="/nutrition/profile" element={<NutritionProfile />} />
+          <Route path="/nutrition/profile" element={<NutritionProfile part="plan" />} />
+          <Route path="/settings/profile" element={<NutritionProfile part="body" />} />
           <Route path="/import-ski" element={<ImportSki />} />
           <Route path="*" element={<Home />} />
         </Routes>
