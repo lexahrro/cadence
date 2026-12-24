@@ -263,6 +263,10 @@ textarea.input { min-height: 96px; resize: vertical; }
 .streak-dots span i { display: block; height: 100%; background: color-mix(in srgb, var(--accent) 50%, var(--line)); }
 .streak-dots span i.on { background: var(--accent); }
 .streak-dots span.now { outline: 2px solid var(--text); outline-offset: 2px; }
+.streak-card { display: block; padding: 12px 14px 14px; }
+.streak-card:active { background: var(--card-2); }
+.streak-card .v { font-size: 26px; font-weight: 650; letter-spacing: -0.02em; color: var(--accent); }
+.streak-card b { color: var(--text); }
 .section-btn { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: none; padding: 0; font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; }
 .goal-stepper { display: flex; align-items: center; gap: 10px; text-align: center; margin: 8px 0; }
 .goal-stepper button { width: 56px; height: 56px; border: 0; border-radius: 14px; background: var(--card-2); color: var(--text); font-size: 24px; }
