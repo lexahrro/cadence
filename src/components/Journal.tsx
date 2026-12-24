@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useEntries } from '../data/hooks'
-import { deleteEntry, saveMeal, updateEntry } from '../data/repo'
+import { useEntries, usePlans, useRecipes } from '../data/hooks'
+import { deleteEntry, eatPlan, saveMeal, updateEntry } from '../data/repo'
 import { MEAL_LABEL, MEALS, type FoodEntry, type Meal } from '../data/types'
 import { addDays, dayKey, parseKey, relativeDay, todayKey } from '../lib/dates'
-import { formatQty, macrosOf, sumMacros } from '../lib/food'
+import { formatQty, macrosOf, sumMacros, ZERO } from '../lib/food'
 import { guard } from '../lib/guard'
 import { formatKcal } from '../lib/nutrition'
+import { byId, planMacros, toEntry } from '../lib/recipes'
 import { MacroLine, QtySheet } from './FoodSheets'
 import { IconBack, IconChev } from './Icons'
 import Sheet from './Sheet'
@@ -20,9 +21,20 @@ export default function Journal({ date, onDate, targets: t }: { date: string; on
   const entries = useEntries(date)
   const [edit, setEdit] = useState<FoodEntry | null>(null)
   const [saving, setSaving] = useState<Meal | null>(null)
+  const plans = usePlans(date)
+  const recipes = byId(useRecipes())
+  const [busy, setBusy] = useState('')
   const today = todayKey()
   const move = (n: number) => onDate(dayKey(addDays(parseKey(date), n)))
   const total = sumMacros(entries ?? [])
+  // Prévu et pas encore mangé
+  const planned = (plans ?? []).filter((p) => !p.eaten)
+  const plannedMacros = planned.map((p) => planMacros(p, recipes)).reduce((a, m) => (m ? { kcal: a!.kcal + m.kcal, p: a!.p + m.p, c: a!.c + m.c, f: a!.f + m.f } : a), ZERO) ?? ZERO
+  const eatenBy = new Map((plans ?? []).filter((p) => p.eaten).map((p) => [p.entryId, p]))
+  const act = async (id: string, fn: () => Promise<unknown>) => {
+    setBusy(id)
+    try { await guard(fn(), 'journal') } finally { setBusy('') }
+  }
   const left = t ? Math.round(t.kcal - total.kcal) : 0
 
   return (
@@ -40,7 +52,7 @@ export default function Journal({ date, onDate, targets: t }: { date: string; on
               <span className="num" style={{ fontSize: 40, fontWeight: 650, letterSpacing: '-0.03em' }}>{formatKcal(Math.abs(left))}</span>
               <span className="muted">{left >= 0 ? 'kcal restantes' : 'kcal au-dessus'}</span>
             </div>
-            <div className="muted small num">{formatKcal(total.kcal)} sur {formatKcal(t.kcal)} kcal</div>
+            <div className="muted small num">{formatKcal(total.kcal)} sur {formatKcal(t.kcal)} kcal{plannedMacros.kcal > 0 && ` · encore ${formatKcal(plannedMacros.kcal)} prévues`}</div>
             <Bar value={total.kcal} max={t.kcal} />
             <div className="macros">
               {([['Protéines', total.p, t.proteinG], ['Glucides', total.c, t.carbsG], ['Lipides', total.f, t.fatG]] as const).map(([l, v, max]) => {
@@ -64,7 +76,7 @@ export default function Journal({ date, onDate, targets: t }: { date: string; on
         )}
       </div>
 
-      {t && entries && date === today && <Suggestions date={date} target={{ kcal: t.kcal, p: t.proteinG, c: t.carbsG, f: t.fatG }} eaten={total} />}
+      {t && entries && date === today && <Suggestions date={date} target={{ kcal: t.kcal, p: t.proteinG, c: t.carbsG, f: t.fatG }} eaten={{ kcal: total.kcal + plannedMacros.kcal, p: total.p + plannedMacros.p, c: total.c + plannedMacros.c, f: total.f + plannedMacros.f }} planned={plannedMacros.kcal > 0} />}
 
       {MEALS.map((meal) => {
         const list = (entries ?? []).filter((e) => e.meal === meal)
@@ -76,11 +88,26 @@ export default function Journal({ date, onDate, targets: t }: { date: string; on
               <button className="icon-btn" aria-label={`Ajouter à : ${MEAL_LABEL[meal]}`} onClick={() => nav(`/nutrition/add?date=${date}&meal=${meal}`)}>+</button>
             </div>
             {list.map((e) => (
-              <button key={e.id} className="food-row" onClick={() => setEdit(e)}>
-                <span className="grow"><b className="ellipsis">{e.name}</b><small className="ellipsis">{formatQty(e)}{e.brand && ` · ${e.brand}`}</small></span>
-                <span className="num">{formatKcal(macrosOf(e).kcal)}</span>
-              </button>
+              <div key={e.id} className="entry">
+                <button className="food-row" onClick={() => setEdit(e)}>
+                  <span className="grow"><b className="ellipsis">{e.name}</b><small className="ellipsis">{formatQty(e)}{e.brand && ` · ${e.brand}`}</small></span>
+                  <span className="num">{formatKcal(macrosOf(e).kcal)}</span>
+                </button>
+                {eatenBy.has(e.id) && <button className="btn sm ghost" disabled={busy === e.id} aria-label={`Annuler : ${e.name}`} onClick={() => act(e.id, () => deleteEntry(e.id))}>Annuler</button>}
+              </div>
             ))}
+            {planned.filter((p) => p.meal === meal).map((p) => {
+              const r = recipes.get(p.recipeId)
+              const m = planMacros(p, recipes)
+              return (
+                <div key={p.id} className="entry">
+                  <button className="food-row" onClick={() => nav(`/nutrition/recipes/${p.recipeId}?plan=${p.id}`)}>
+                    <span className="grow"><b className="ellipsis">{r?.name ?? p.name}</b><small className="ellipsis">{!m ? 'Recette supprimée' : `${p.leftoverOf ? 'Restes prévus' : 'Prévu'} · ${p.people > 1 ? `${p.share} % du plat · ` : ''}${formatKcal(m.kcal)} kcal`}</small></span>
+                  </button>
+                  {r && <button className="btn sm" disabled={busy === p.id} aria-label={`Mangé : ${r.name}`} onClick={() => act(p.id, () => eatPlan(p, toEntry(r, p)))}>Mangé</button>}
+                </div>
+              )
+            })}
             {list.length > 1 && <button className="link-btn small" onClick={() => setSaving(meal)}>Enregistrer comme repas</button>}
           </section>
         )
