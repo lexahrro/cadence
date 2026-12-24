@@ -80,6 +80,10 @@ valeurs : corriger un aliment ne change pas le passé.
   disponible hors ligne.
 - **Code-barres** : lecteur du navigateur sur Android, sinon décodeur embarqué (`barcode-detector`), chargé
   seulement si besoin.
+- **Compléter ma journée** (`src/lib/suggest.ts`, sans IA) : 5 suggestions au plus, avec la quantité, sans dépasser
+  les calories restantes. Protéines d'abord, puis glucides, puis lipides ; écarts sous 10 % de la cible ignorés.
+  En perte de poids, une fois les protéines atteintes, rien n'est proposé s'il reste 20 % des calories ou moins.
+  Aliments et repas de l'utilisateur en premier, puis une liste courte d'aliments Ciqual.
 
 ## Structure
 

@@ -10,6 +10,7 @@ import { formatKcal } from '../lib/nutrition'
 import { MacroLine, QtySheet } from './FoodSheets'
 import { IconBack, IconChev } from './Icons'
 import Sheet from './Sheet'
+import Suggestions from './Suggestions'
 
 export interface DayTargets { kcal: number; proteinG: number; carbsG: number; fatG: number }
 
@@ -62,6 +63,8 @@ export default function Journal({ date, onDate, targets: t }: { date: string; on
           </div>
         )}
       </div>
+
+      {t && entries && date === today && <Suggestions date={date} target={{ kcal: t.kcal, p: t.proteinG, c: t.carbsG, f: t.fatG }} eaten={total} />}
 
       {MEALS.map((meal) => {
         const list = (entries ?? []).filter((e) => e.meal === meal)

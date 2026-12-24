@@ -145,6 +145,8 @@ export interface NutritionProfile extends SyncFields {
   since: string
   /** Prochaine vérification de la cible */
   reviewOn: string
+  /** Aliments (id) et repas enregistrés à ne plus proposer dans « Compléter ma journée » */
+  noSuggest?: { id: string; name: string }[]
 }
 export const NUTRITION_ID = 'profile'
 
