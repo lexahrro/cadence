@@ -1,11 +1,13 @@
 import { useState, useSyncExternalStore } from 'react'
 import Header from '../components/Header'
 import Sheet from '../components/Sheet'
+import StreakDots from '../components/StreakDots'
 import { getSyncState, setWeeklyGoal, subscribeSync } from '../data/sync'
 import { guard } from '../lib/guard'
 import { useSessions } from '../data/hooks'
 import { SPORT_LABEL, SPORTS, type Session } from '../data/types'
 import { addDays, addMonths, dayKey, formatMonthShort, isoWeek, parseKey, startOfWeek, todayKey } from '../lib/dates'
+import { streak } from '../lib/streak'
 
 type Mode = 'week' | 'month' | 'year' | 'custom'
 
@@ -61,32 +63,6 @@ function customBuckets(r: Range): { bs: Bucket[]; unit: string } {
   for (let m = addMonths(parseKey(r.from), 0); m <= end; m = addMonths(m, 1))
     bs.push(clip({ label: formatMonthShort(m), from: dayKey(m), to: dayKey(addDays(addMonths(m, 1), -1)) }, r))
   return { bs, unit: 'Par mois' }
-}
-
-/** Semaines d'affilée (lun.–dim., au moins `goal` séances) : série actuelle, record, 12 dernières semaines.
- *  La semaine en cours non atteinte ne casse pas la série. */
-function streak(sessions: Session[], goal: number) {
-  const count = new Map<string, number>()
-  for (const s of sessions) {
-    const k = dayKey(startOfWeek(parseKey(s.date)))
-    count.set(k, (count.get(k) ?? 0) + 1)
-  }
-  const ok = (k: string) => (count.get(k) ?? 0) >= goal
-  const cw = startOfWeek(new Date())
-  let current = 0
-  for (let w = ok(dayKey(cw)) ? cw : addDays(cw, -7); ok(dayKey(w)); w = addDays(w, -7)) current++
-  let best = 0, run = 0, prev = ''
-  for (const k of [...count.keys()].filter(ok).sort()) {
-    run = prev && dayKey(addDays(parseKey(prev), 7)) === k ? run + 1 : 1
-    best = Math.max(best, run)
-    prev = k
-  }
-  const last = Array.from({ length: 12 }, (_, i) => {
-    const w = addDays(cw, -7 * (11 - i))
-    const n = count.get(dayKey(w)) ?? 0
-    return { key: dayKey(w), label: `S${isoWeek(w)}`, n, fill: Math.min(1, n / goal) }
-  })
-  return { current, best, last }
 }
 
 const IconEdit = () => (
@@ -253,13 +229,7 @@ export default function Stats() {
           <span className="grow" />
           <span className="small muted">Record <b className="num" style={{ color: 'var(--text)' }}>{st.best}</b></span>
         </div>
-        <div className="streak-dots">
-          {st.last.map((w, i) => (
-            <span key={w.key} title={`${w.label} : ${w.n}/${goal}`} className={i === st.last.length - 1 ? 'now' : ''}>
-              {w.fill > 0 && <i className={w.fill >= 1 ? 'on' : ''} style={{ width: `${w.fill * 100}%` }} />}
-            </span>
-          ))}
-        </div>
+        <StreakDots weeks={st.last} goal={goal} />
         <div className="row between small muted" style={{ fontSize: 11, marginTop: 8 }}>
           <span>{st.last[0].label}</span><span>cette semaine{goal > 1 && <> <b className="num" style={{ color: 'var(--text)' }}>{Math.min(st.last[11].n, goal)}/{goal}</b></>}</span>
         </div>

@@ -4,11 +4,13 @@ import { Link, useNavigate } from 'react-router-dom'
 import { IconGear, IconLogo, IconSport } from '../components/Icons'
 import SessionItem from '../components/SessionItem'
 import Sheet from '../components/Sheet'
+import StreakDots from '../components/StreakDots'
 import { sessionTitle, useActiveWorkout, useExercises, useSessions, useSetCounts, useTemplates } from '../data/hooks'
 import { startWorkout } from '../data/repo'
 import { describeBlocks, SPORT_LABEL, SPORTS, type Sport, type Template } from '../data/types'
 import { addDays, dayKey, sinceDay, startOfWeek } from '../lib/dates'
 import { guard } from '../lib/guard'
+import { streak } from '../lib/streak'
 import { importSki, importTennisExtra, importWellpass } from '../lib/ballejaune'
 
 
@@ -50,6 +52,8 @@ export default function Home() {
   const sync = useSyncExternalStore(subscribeSync, getSyncState)
   const firstName = sync.firstName || (isBjOwner() ? 'Alexandre' : '')
   const bj = isBjOwner()
+  const goal = sync.weeklyGoal ?? 1
+  const st = streak((sessions ?? []).filter((s) => s.status === 'done'), goal)
 
   const lastLabel = (sp: Sport) => {
     const last = (sessions ?? []).find((s) => s.sport === sp && s.status === 'done')
@@ -107,6 +111,16 @@ export default function Home() {
           </div>
         ))}
       </div>
+
+      <h2 className="section">Régularité</h2>
+      <Link to="/stats" className="card streak-card">
+        <div className="row" style={{ alignItems: 'baseline', gap: 8 }}>
+          <span className="v num">{st.current}</span>
+          <span className="muted small grow">semaine{st.current > 1 ? 's' : ''} d’affilée</span>
+          <span className="muted small">cette semaine <b className="num">{Math.min(st.last[11].n, goal)}/{goal}</b></span>
+        </div>
+        <StreakDots weeks={st.last} goal={goal} />
+      </Link>
 
       <h2 className="section">Dernières séances</h2>
       {sessions && sessions.length === 0 && <div className="empty">Aucune séance pour l'instant.</div>}

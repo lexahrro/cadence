@@ -23,6 +23,8 @@ const MARGIN = 10_000
 /** Marge sur la récupération (horloge serveur, transactions en cours) : les doublons sont sans effet. */
 const PULL_MARGIN = 60_000
 const OWNER_KEY = 'cadence.owner'
+/** Copie locale de l'objectif : l'accueil affiche la bonne régularité dès l'ouverture, même hors ligne. */
+const GOAL_KEY = 'cadence.weeklyGoal'
 
 /** Compte d'Alex : seul à voir Balle Jaune (ses identifiants sont dans le relais). */
 export const BJ_OWNER = '37bad6d8-9db4-43f7-a6a3-0233ec6529ef'
@@ -45,11 +47,17 @@ export interface SyncState {
   error: string | null
 }
 
-let state: SyncState = { userId: null, owner: localStorage.getItem(OWNER_KEY), busy: false, lastAt: null, error: null }
+let state: SyncState = { userId: null, owner: localStorage.getItem(OWNER_KEY), weeklyGoal: Number(localStorage.getItem(GOAL_KEY)) || null, busy: false, lastAt: null, error: null }
 const listeners = new Set<() => void>()
 const set = (patch: Partial<SyncState>) => {
   state = { ...state, ...patch }
   listeners.forEach((l) => l())
+}
+/** Mémorise l'objectif sur le téléphone et le renvoie. */
+const keepGoal = (goal: number | null) => {
+  if (goal) localStorage.setItem(GOAL_KEY, String(goal))
+  else localStorage.removeItem(GOAL_KEY)
+  return goal
 }
 export const getSyncState = () => state
 export const subscribeSync = (l: () => void) => (listeners.add(l), () => listeners.delete(l))
@@ -225,7 +233,7 @@ export async function signIn(email: string, password: string) {
   // Téléphone vide (nouvel appareil) : rien à envoyer, inutile de renvoyer ce qu'on va récupérer.
   const empty = (await Promise.all(TABLES.map((t) => db[t].count()))).every((c) => c === 0)
   if (empty) writeCursor(data.user.id, { cursor: Date.now() - MARGIN })
-  set({ email: data.user.email ?? null, firstName: data.user.user_metadata?.first_name ?? null, weeklyGoal: data.user.user_metadata?.weekly_goal ?? null, userId: data.user.id, lastAt: readCursor(data.user.id).lastAt, error: null })
+  set({ email: data.user.email ?? null, firstName: data.user.user_metadata?.first_name ?? null, weeklyGoal: keepGoal(data.user.user_metadata?.weekly_goal ?? null), userId: data.user.id, lastAt: readCursor(data.user.id).lastAt, error: null })
   // Nouvel appareil : on récupère tout. L'écran de connexion s'efface tout de suite, les séances
   // apparaissent au fur et à mesure.
   void syncAll()
@@ -252,7 +260,7 @@ export async function setWeeklyGoal(n: number) {
   const weekly_goal = Math.min(7, Math.max(1, Math.round(n)))
   const { error } = await sb.auth.updateUser({ data: { weekly_goal } })
   if (error) throw new Error(frMessage(error))
-  set({ weeklyGoal: weekly_goal })
+  set({ weeklyGoal: keepGoal(weekly_goal) })
 }
 
 /** Envoie ce qui reste puis efface les données du téléphone. Refuse si l'envoi échoue. */
@@ -264,7 +272,7 @@ export async function signOut() {
     if (state.error || (await hasUnsent(uid))) throw new Error(`Envoi impossible (${state.error ?? 'données en attente'}). Déconnexion annulée.`)
   }
   await wipeLocal()
-  set({ owner: null, lastAt: null, error: null })
+  set({ owner: null, weeklyGoal: null, lastAt: null, error: null })
   const sb = await client()
   await sb.auth.signOut().catch(() => {})
 }
@@ -281,7 +289,7 @@ export function startAutoSync() {
       const sb = await client()
       sb.auth.onAuthStateChange((event, session) => {
         const user = session?.user ?? null
-        set({ email: user?.email ?? null, firstName: user?.user_metadata?.first_name ?? null, weeklyGoal: user?.user_metadata?.weekly_goal ?? null, userId: user?.id ?? null, lastAt: user ? readCursor(user.id).lastAt : null })
+        set({ email: user?.email ?? null, firstName: user?.user_metadata?.first_name ?? null, weeklyGoal: user ? keepGoal(user.user_metadata?.weekly_goal ?? null) : state.weeklyGoal, userId: user?.id ?? null, lastAt: user ? readCursor(user.id).lastAt : null })
         // Appel différé : supabase-js déconseille d'attendre une requête dans ce rappel.
         if (user && event === 'INITIAL_SESSION')
           setTimeout(async () => {
