@@ -467,6 +467,16 @@ export async function answerReview(delta: number | null) {
   })
 }
 
+/** « Ne plus proposer » un aliment ou un repas dans les suggestions, ou le réafficher. */
+export async function setSuggested(item: { id: string; name: string }, shown: boolean) {
+  await db.transaction('rw', db.nutrition, async () => {
+    const p = await db.nutrition.get(NUTRITION_ID)
+    if (!p) return
+    const rest = (p.noSuggest ?? []).filter((x) => x.id !== item.id)
+    await db.nutrition.update(NUTRITION_ID, { noSuggest: shown ? rest : [...rest, { id: item.id, name: item.name }], updatedAt: Date.now() })
+  })
+}
+
 // ---------- Journal alimentaire ----------
 
 export const getFood = async (id: string) => {
