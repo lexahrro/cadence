@@ -345,3 +345,21 @@ textarea.input { min-height: 96px; resize: vertical; }
 .suggest .line .food-row { flex: 1; min-width: 0; border-top: 0; }
 .suggest .line .icon-btn { flex: none; background: var(--card-2); color: var(--text); font-size: 22px; }
 .suggest .foot { padding: 0 16px 12px; border-top: 1px solid var(--line); }
+
+/* ----- Menu et recettes ----- */
+.num-step { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 0; border: 0; background: none; text-align: left; }
+.num-step + .num-step { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.num-step small { display: block; font-size: 12px; color: var(--muted); }
+.num-step b { min-width: 48px; text-align: center; font-weight: 650; }
+.num-step > button { width: 44px; height: 44px; flex: none; border: 0; border-radius: 10px; background: var(--card-2); font-size: 20px; }
+.num-step > button:disabled { opacity: 0.4; }
+.sheet .num-step > button { background: var(--card); }
+.slot { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); }
+.slot > .small { width: 38px; flex: none; }
+.slot .food-row { border-top: 0; }
+.entry { display: flex; align-items: center; border-top: 1px solid var(--line); }
+.entry .food-row { flex: 1; min-width: 0; border-top: 0; }
+.meal .row + .entry { margin-top: 8px; }
+.entry .btn { flex: none; margin-right: 8px; }
+.steps { margin: 0; padding-left: 36px; }
+.steps li + li { margin-top: 10px; }

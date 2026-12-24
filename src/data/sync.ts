@@ -13,9 +13,10 @@
  */
 import { liveQuery } from 'dexie'
 import { db } from './db'
-import { importAll } from './repo'
+import { importAll, type RecipeInput } from './repo'
+import type { Recipe } from './types'
 
-const TABLES = ['sessions', 'exercises', 'sets', 'templates', 'weights', 'nutrition', 'foods', 'entries', 'meals'] as const
+const TABLES = ['sessions', 'exercises', 'sets', 'templates', 'weights', 'nutrition', 'foods', 'entries', 'meals', 'recipes', 'plans'] as const
 type Kind = (typeof TABLES)[number]
 const CHUNK = 500
 /** Marge sur le curseur : une écriture en cours pendant l'envoi sera renvoyée la fois suivante. */
@@ -176,7 +177,7 @@ async function doPull(full: boolean): Promise<number> {
   // son curseur : dès que la liste des types s'allonge, on relit tout une fois.
   const cur = readCursor(user.id)
   const since = full || cur.kinds < TABLES.length ? null : cur.pulledAt
-  const out: Record<Kind, unknown[]> = { sessions: [], exercises: [], sets: [], templates: [], weights: [], nutrition: [], foods: [], entries: [], meals: [] }
+  const out: Record<Kind, unknown[]> = { sessions: [], exercises: [], sets: [], templates: [], weights: [], nutrition: [], foods: [], entries: [], meals: [], recipes: [], plans: [] }
   let n = 0
   let max = since
   for (let from = 0; ; from += 1000) {
@@ -204,14 +205,46 @@ async function syncAll() {
   } catch (e) {
     set({ error: frMessage(e) })
   }
+  // À part : une erreur ici ne doit pas gêner la sauvegarde des données du compte.
+  await pullCatalog().catch(() => {})
   await pushNow()
+}
+
+// ---------- Catalogue commun de recettes ----------
+
+/** Lu par tous les comptes, modifié par Alex seul (règles de supabase/migrations/004_recipes.sql). */
+const CATALOG_KEY = 'cadence.catalog'
+
+async function pullCatalog() {
+  const sb = await client()
+  const since = (await db.catalog.count()) ? localStorage.getItem(CATALOG_KEY) : null
+  let q = sb.from('recipes').select('data, synced_at').order('synced_at').limit(1000)
+  if (since) q = q.gt('synced_at', since)
+  const { data, error } = await q
+  if (error) throw error
+  if (!data.length) return
+  await db.catalog.bulkPut(data.map((r) => r.data as Recipe))
+  localStorage.setItem(CATALOG_KEY, data[data.length - 1].synced_at)
+}
+
+/** Crée, modifie ou supprime une recette commune. En ligne seulement, pour que tous voient la même version. */
+export async function saveShared(id: string | null, v: RecipeInput, remove = false) {
+  if (!navigator.onLine) throw new Error('Hors ligne : les recettes communes se modifient avec du réseau.')
+  const sb = await client()
+  const now = Date.now()
+  const old = id ? await db.catalog.get(id) : undefined
+  const r: Recipe = { ...v, id: id ?? crypto.randomUUID(), createdAt: old?.createdAt ?? now, updatedAt: now, deletedAt: remove ? now : null }
+  const { error } = await sb.from('recipes').upsert({ id: r.id, updated_at: now, deleted_at: r.deletedAt, data: r })
+  if (error) throw new Error(frMessage(error))
+  await db.catalog.put(r)
+  return r.id
 }
 
 // ---------- Compte ----------
 
 async function wipeLocal() {
-  await db.transaction('rw', TABLES.map((t) => db.table(t)), async () => {
-    await Promise.all(TABLES.map((t) => db[t].clear()))
+  await db.transaction('rw', [...TABLES, 'catalog'].map((t) => db.table(t)), async () => {
+    await Promise.all([...TABLES, 'catalog'].map((t) => db.table(t).clear()))
   })
   // Réglages propres au compte (Balle Jaune, curseurs…). La session Supabase est gérée par signOut.
   for (const k of Object.keys(localStorage)) if (k.startsWith('cadence.') && k !== 'cadence.auth') localStorage.removeItem(k)

@@ -12,7 +12,7 @@ import { IconChev } from './Icons'
 import Sheet from './Sheet'
 
 const NUTRIENT = { p: 'protéines', c: 'glucides', f: 'lipides' }
-type Props = { date: string; target: Macros; eaten: Macros }
+type Props = { date: string; target: Macros; eaten: Macros; /** eaten compte aussi des repas prévus */ planned?: boolean }
 
 /** « Compléter ma journée » : replié par défaut, rien n'est chargé ni calculé avant l'ouverture. */
 export default function Suggestions(props: Props) {
@@ -25,7 +25,7 @@ export default function Suggestions(props: Props) {
   )
 }
 
-function Content({ date, target, eaten }: Props) {
+function Content({ date, target, eaten, planned }: Props) {
   const profile = useNutrition()
   const foods = useFoods()
   const recent = useRecentEntries()
@@ -78,7 +78,7 @@ function Content({ date, target, eaten }: Props) {
   return (
     <>
       {done && <p className="why small" role="status" style={{ color: 'var(--accent)' }}>{done}</p>}
-      <p className="why muted small">{explain(r, target)}</p>
+      <p className="why muted small">{planned && 'Repas prévus compris. '}{explain(r, target)}</p>
       {r.state === 'list' && r.list.map((s) => (
         <div key={s.id} className="line">
           <button className="food-row" onClick={() => open(s)}>

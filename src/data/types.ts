@@ -147,6 +147,9 @@ export interface NutritionProfile extends SyncFields {
   reviewOn: string
   /** Aliments (id) et repas enregistrés à ne plus proposer dans « Compléter ma journée » */
   noSuggest?: { id: string; name: string }[]
+  /** Personnes à table en général, et part du plat (en %) comptée dans le journal */
+  people?: number
+  share?: number
 }
 export const NUTRITION_ID = 'profile'
 
@@ -193,4 +196,41 @@ export interface FoodEntry extends SyncFields, FoodItem {
 export interface SavedMeal extends SyncFields {
   name: string
   items: FoodItem[]
+}
+
+/** Ingrédient : l'aliment et sa quantité pour toute la recette, plus le texte d'origine (« 2 càs de crème »). */
+export interface RecipeItem extends FoodItem {
+  label: string
+  /** Quantité estimée à l'import, à confirmer */
+  check?: boolean
+}
+
+export type RecipeType = 'breakfast' | 'main' | 'other'
+
+/** Recette du catalogue commun (table catalog) ou personnelle (table recipes). */
+export interface Recipe extends SyncFields {
+  name: string
+  type: RecipeType
+  minutes: number | null
+  /** Nombre de personnes pour lequel les quantités sont données */
+  servings: number
+  items: RecipeItem[]
+  steps: string[]
+  note: string
+}
+
+/** Recette prévue à un repas */
+export interface PlannedMeal extends SyncFields {
+  date: string
+  meal: Meal
+  recipeId: string
+  /** Copie du nom, affichée si la recette n'existe plus */
+  name: string
+  people: number
+  /** Ma part du plat, en % */
+  share: number
+  /** Restes : repas prévu avec lequel la part est cuisinée */
+  leftoverOf: string | null
+  /** Entrée du journal créée par « Mangé ». Si elle est retirée du journal, le repas redevient prévu. */
+  entryId: string | null
 }

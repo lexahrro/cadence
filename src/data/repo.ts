@@ -4,9 +4,9 @@
  */
 import { db, toBlocks } from './db'
 import type { SlopesDay } from '../lib/slopes'
-import { NUTRITION_ID, type Block, type BlockTimer, type Category, type Exercise, type Food, type FoodEntry, type FoodItem, type Meal, type NutritionProfile, type SavedMeal, type Session, type Sport, type SyncFields, type Template, type WorkoutSet } from './types'
+import { NUTRITION_ID, type Block, type BlockTimer, type Category, type Exercise, type Food, type FoodEntry, type FoodItem, type Meal, type NutritionProfile, type PlannedMeal, type Recipe, type SavedMeal, type Session, type Sport, type SyncFields, type Template, type WorkoutSet } from './types'
 import { CATALOG, guessCategory } from '../lib/categories'
-import { addDays, dayKey, todayKey } from '../lib/dates'
+import { addDays, dayKey, parseKey, todayKey } from '../lib/dates'
 import { REVIEW_DAYS } from '../lib/nutrition'
 import type { FoodDraft } from '../lib/food'
 
@@ -530,6 +530,80 @@ export async function deleteMeal(id: string) {
 
 // ---------- Sauvegarde ----------
 
+// ---------- Recettes et menu ----------
+
+export type RecipeInput = New<Recipe>
+
+/** Crée ou modifie une recette personnelle. Celles du catalogue commun passent par saveShared (sync.ts). */
+export async function saveRecipe(id: string | null, v: RecipeInput) {
+  if (id) {
+    await db.recipes.update(id, { ...v, updatedAt: Date.now() })
+    return id
+  }
+  const r = stamp<Recipe>(v)
+  await db.recipes.add(r)
+  return r.id
+}
+
+export async function deleteRecipe(id: string) {
+  const now = Date.now()
+  await db.recipes.update(id, { deletedAt: now, updatedAt: now })
+}
+
+/** Habitudes : personnes à table et part du plat, proposées pour chaque nouveau repas prévu. */
+export async function saveHabits(people: number, share: number) {
+  await db.nutrition.update(NUTRITION_ID, { people, share, updatedAt: Date.now() })
+}
+
+export type PlanInput = Pick<PlannedMeal, 'date' | 'meal' | 'recipeId' | 'name' | 'people' | 'share'>
+
+/** Repas auquel vont les restes : le déjeuner du lendemain, pour une personne. */
+const leftoverOf = (p: PlannedMeal) =>
+  stamp<PlannedMeal>({ date: dayKey(addDays(parseKey(p.date), 1)), meal: 'lunch', recipeId: p.recipeId, name: p.name, people: 1, share: 100, leftoverOf: p.id, entryId: null })
+
+/** Prévoit un repas (id = modifie), avec ou sans une part en plus pour le lendemain midi. */
+export async function savePlan(id: string | null, v: PlanInput, extra: boolean) {
+  await db.transaction('rw', db.plans, async () => {
+    if (id) await db.plans.update(id, { ...v, updatedAt: Date.now() })
+    else {
+      const p = stamp<PlannedMeal>({ ...v, leftoverOf: null, entryId: null })
+      await db.plans.add(p)
+      id = p.id
+    }
+    const cur = await db.plans.get(id)
+    if (!cur) return
+    const rest = await leftovers(id)
+    if (extra && !rest.length) await db.plans.add(leftoverOf(cur))
+    if (!extra) await removePlans(rest)
+  })
+}
+
+const leftovers = async (id: string) => (await db.plans.filter((p) => p.leftoverOf === id && p.deletedAt === null).toArray())
+async function removePlans(list: PlannedMeal[]) {
+  const now = Date.now()
+  for (const p of list) await db.plans.update(p.id, { deletedAt: now, updatedAt: now })
+}
+
+/** Retire un repas du menu, avec ses restes. Le journal ne change pas. */
+export async function deletePlan(id: string) {
+  await db.transaction('rw', db.plans, async () => {
+    const p = await db.plans.get(id)
+    if (p) await removePlans([p, ...(await leftovers(id))])
+  })
+}
+
+/** « Mangé » : ajoute ma part au journal et la relie au repas prévu. */
+export async function eatPlan(p: PlannedMeal, item: FoodItem) {
+  await db.transaction('rw', [db.plans, db.entries], async () => {
+    const cur = await db.plans.get(p.id)
+    const done = cur?.entryId ? await db.entries.get(cur.entryId) : undefined
+    if (!cur || cur.deletedAt !== null || alive(done)) return // double appui
+    const e = stamp<FoodEntry>({ ...toItem(item), date: p.date, meal: p.meal })
+    await db.entries.add(e)
+    await db.plans.update(p.id, { entryId: e.id, updatedAt: Date.now() })
+  })
+}
+
 export async function exportAll() {
   return {
     app: 'cadence',
@@ -544,6 +618,8 @@ export async function exportAll() {
     foods: await db.foods.toArray(),
     entries: await db.entries.toArray(),
     meals: await db.meals.toArray(),
+    recipes: await db.recipes.toArray(),
+    plans: await db.plans.toArray(),
   }
 }
 
@@ -553,7 +629,7 @@ export async function importAll(data: Awaited<ReturnType<typeof exportAll>>) {
   // Sauvegardes v1 : exerciseIds → blocks
   data.sessions?.forEach(toBlocks)
   data.templates?.forEach(toBlocks)
-  await db.transaction('rw', [db.sessions, db.exercises, db.sets, db.templates, db.weights, db.nutrition, db.foods, db.entries, db.meals], async () => {
+  await db.transaction('rw', [db.sessions, db.exercises, db.sets, db.templates, db.weights, db.nutrition, db.foods, db.entries, db.meals, db.recipes, db.plans], async () => {
     for (const [table, rows] of [
       [db.sessions, data.sessions],
       [db.exercises, data.exercises],
@@ -565,6 +641,8 @@ export async function importAll(data: Awaited<ReturnType<typeof exportAll>>) {
       [db.foods, data.foods],
       [db.entries, data.entries],
       [db.meals, data.meals],
+      [db.recipes, data.recipes],
+      [db.plans, data.plans],
     ] as const) {
       for (const row of rows ?? []) {
         const cur = await (table as any).get(row.id)

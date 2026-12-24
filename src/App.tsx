@@ -18,6 +18,9 @@ import Tennis from './screens/Tennis'
 import Nutrition from './screens/Nutrition'
 import NutritionProfile from './screens/NutritionProfile'
 import FoodAdd from './screens/FoodAdd'
+import Recipes from './screens/Recipes'
+import RecipeView from './screens/RecipeView'
+import RecipeEdit from './screens/RecipeEdit'
 import ImportSki from './screens/ImportSki'
 import { ErrorBoundary, GlobalErrors } from './components/ErrorReport'
 import { ConfirmProvider } from './components/Confirm'
@@ -63,6 +66,9 @@ export default function App() {
           <Route path="/tennis" element={isBjOwner() ? <Tennis /> : <Navigate to="/log/tennis" replace />} />
           <Route path="/nutrition" element={<Nutrition />} />
           <Route path="/nutrition/add" element={<FoodAdd />} />
+          <Route path="/nutrition/recipes" element={<Recipes />} />
+          <Route path="/nutrition/recipes/:id" element={<RecipeView />} />
+          <Route path="/nutrition/recipes/:id/edit" element={<RecipeEdit />} />
           <Route path="/nutrition/profile" element={<NutritionProfile part="plan" />} />
           <Route path="/settings/profile" element={<NutritionProfile part="body" />} />
           <Route path="/import-ski" element={<ImportSki />} />

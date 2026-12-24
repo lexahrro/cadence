@@ -5,11 +5,12 @@ import Header from '../components/Header'
 import { IconChev } from '../components/Icons'
 import Journal from '../components/Journal'
 import Sheet from '../components/Sheet'
+import WeekMenu from '../components/WeekMenu'
 import WeightChart from '../components/WeightChart'
 import { useNutrition, useWeights } from '../data/hooks'
 import { answerReview, deleteWeight, saveCustomTargets, saveWeight } from '../data/repo'
 import { GOAL_LABEL, type NutritionProfile, type WeighIn } from '../data/types'
-import { addDays, dayKey, formatShort, parseKey, todayKey } from '../lib/dates'
+import { addDays, dayKey, formatShort, parseKey, startOfWeek, todayKey } from '../lib/dates'
 import { formatNum, parseNum } from '../lib/format'
 import { guard } from '../lib/guard'
 import { ACTIVITIES, average7, carbsOf, currentWeight, formatKcal, formatKg, formatSigned, kcalFloor, metabolism, review, signedRate, targets, warnings } from '../lib/nutrition'
@@ -40,7 +41,9 @@ export default function Nutrition() {
 
   const today = todayKey()
   const kg = currentWeight(weights)
-  const tab = params.get('tab') === 'plan' ? 'plan' : 'journal'
+  const tab = params.get('tab') === 'plan' ? 'plan' : params.get('tab') === 'menu' ? 'menu' : 'journal'
+  const week = params.get('week') ?? ''
+  const monday = dayKey(startOfWeek(/^\d{4}-\d{2}-\d{2}$/.test(week) ? parseKey(week) : new Date()))
   const day = params.get('date') ?? ''
   const date = /^\d{4}-\d{2}-\d{2}$/.test(day) && day <= today ? day : today
   const go = (p: Record<string, string>) => setParams(p, { replace: true })
@@ -50,7 +53,8 @@ export default function Nutrition() {
       <Header title="Nutrition" />
       <div className="seg full" style={{ marginBottom: 12 }}>
         <button className={tab === 'journal' ? 'on' : ''} onClick={() => go({})}>Journal</button>
-        <button className={tab === 'plan' ? 'on' : ''} onClick={() => go({ tab: 'plan' })}>Poids et cibles</button>
+        <button className={tab === 'menu' ? 'on' : ''} onClick={() => go({ tab: 'menu' })}>Menu</button>
+        <button className={tab === 'plan' ? 'on' : ''} onClick={() => go({ tab: 'plan' })}>Poids</button>
       </div>
       {tab === 'journal' ? (
         <>
@@ -59,6 +63,8 @@ export default function Nutrition() {
           )}
           <Journal date={date} onDate={(d) => go(d === today ? {} : { date: d })} targets={kg == null ? null : targets(profile, kg, today)} />
         </>
+      ) : tab === 'menu' ? (
+        <WeekMenu monday={monday} onWeek={(w) => go({ tab: 'menu', week: w })} profile={profile} kcal={kg == null ? null : targets(profile, kg, today).kcal} />
       ) : <>
       {kg == null ? (
         <>
