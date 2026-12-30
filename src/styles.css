@@ -357,9 +357,9 @@ textarea.input { min-height: 96px; resize: vertical; }
 .slot { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); }
 .slot > .small { width: 38px; flex: none; }
 .slot .food-row { border-top: 0; }
-.entry { display: flex; align-items: center; border-top: 1px solid var(--line); }
-.entry .food-row { flex: 1; min-width: 0; border-top: 0; }
-.meal .row + .entry { margin-top: 8px; }
-.entry .btn { flex: none; margin-right: 8px; }
+.meal-entry { display: flex; align-items: center; border-top: 1px solid var(--line); }
+.meal-entry .food-row { flex: 1; min-width: 0; border-top: 0; }
+.meal .row + .meal-entry { margin-top: 8px; }
+.meal-entry .btn { flex: none; margin-right: 8px; }
 .steps { margin: 0; padding-left: 36px; }
 .steps li + li { margin-top: 10px; }
