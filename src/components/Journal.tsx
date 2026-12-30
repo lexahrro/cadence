@@ -88,7 +88,7 @@ export default function Journal({ date, onDate, targets: t }: { date: string; on
               <button className="icon-btn" aria-label={`Ajouter à : ${MEAL_LABEL[meal]}`} onClick={() => nav(`/nutrition/add?date=${date}&meal=${meal}`)}>+</button>
             </div>
             {list.map((e) => (
-              <div key={e.id} className="entry">
+              <div key={e.id} className="meal-entry">
                 <button className="food-row" onClick={() => setEdit(e)}>
                   <span className="grow"><b className="ellipsis">{e.name}</b><small className="ellipsis">{formatQty(e)}{e.brand && ` · ${e.brand}`}</small></span>
                   <span className="num">{formatKcal(macrosOf(e).kcal)}</span>
@@ -100,7 +100,7 @@ export default function Journal({ date, onDate, targets: t }: { date: string; on
               const r = recipes.get(p.recipeId)
               const m = planMacros(p, recipes)
               return (
-                <div key={p.id} className="entry">
+                <div key={p.id} className="meal-entry">
                   <button className="food-row" onClick={() => nav(`/nutrition/recipes/${p.recipeId}?plan=${p.id}`)}>
                     <span className="grow"><b className="ellipsis">{r?.name ?? p.name}</b><small className="ellipsis">{!m ? 'Recette supprimée' : `${p.leftoverOf ? 'Restes prévus' : 'Prévu'} · ${p.people > 1 ? `${p.share} % du plat · ` : ''}${formatKcal(m.kcal)} kcal`}</small></span>
                   </button>
