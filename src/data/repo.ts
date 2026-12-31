@@ -140,6 +140,28 @@ export async function finishWorkout(s: Session) {
   await updateSession(s.id, { status: 'done', durationMin })
 }
 
+/** Au-delà de ce délai après la fin, la pause n'est pas comptée dans la durée d'une séance reprise. */
+const RESUME_GAP_MS = 30 * 60000
+
+/**
+ * Rouvre une séance de muscu terminée. Refusé (false) si une autre séance est déjà en cours.
+ * Reprise rapide (fin par erreur) : le chrono continue depuis le vrai début. Reprise tardive :
+ * il repart de la durée enregistrée, sinon la séance durerait des heures ou des jours.
+ */
+export async function resumeWorkout(id: string): Promise<boolean> {
+  return db.transaction('rw', db.sessions, async () => {
+    const active = await getActiveWorkout()
+    if (active) return active.id === id
+    const s = await db.sessions.get(id)
+    if (!alive(s) || s.sport !== 'workout') return false
+    const now = Date.now()
+    const done = (s.durationMin ?? 0) * 60000
+    const quick = s.startedAt != null && s.startedAt <= now && now - (s.startedAt + done) <= RESUME_GAP_MS
+    await updateSession(id, { status: 'active', startedAt: quick ? s.startedAt : now - done })
+    return true
+  })
+}
+
 // ---------- Chrono par bloc ----------
 
 const stopped = (t: BlockTimer, now: number): BlockTimer =>
