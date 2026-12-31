@@ -125,7 +125,7 @@ export default function Workout() {
       </div>
 
       <div className="stack" style={{ marginTop: 28 }}>
-        <button className="btn primary block" onClick={finish}>Terminer la séance</button>
+        <button className="btn finish block" onClick={finish}>Terminer la séance</button>
         <button className="btn danger block" onClick={cancel}>Annuler la séance</button>
       </div>
 
