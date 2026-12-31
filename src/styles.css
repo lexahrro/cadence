@@ -93,8 +93,8 @@ button.set-item { width: 100%; border: 0; background: none; text-align: left; }
 .btn:active { transform: scale(0.97); }
 .btn:disabled { opacity: 0.4; }
 .btn.primary { background: var(--accent); color: var(--accent-ink); }
-/* Fin de séance : distinct de « Valider la série » (accent) et de « Annuler » (rouge) */
-.btn.finish { background: #d9b26f; color: var(--accent-ink); }
+/* Fin de séance : contour seul, pour ne pas le confondre avec « Valider la série » (plein) */
+.btn.finish { background: transparent; color: var(--accent); border: 1.5px solid var(--accent); }
 .btn.ghost { background: transparent; color: var(--muted); }
 .btn.danger { background: transparent; color: var(--danger); }
 .btn.block { width: 100%; }
