@@ -6,8 +6,8 @@ import Header from '../components/Header'
 import SessionForm from '../components/SessionForm'
 import Sheet from '../components/Sheet'
 import { db } from '../data/db'
-import { sessionTitle, useAllExercises, useTemplates } from '../data/hooks'
-import { deleteSession, deleteSet, deleteSets, saveTemplate, setsOfSession, updateSession } from '../data/repo'
+import { sessionTitle, useActiveWorkout, useAllExercises, useTemplates } from '../data/hooks'
+import { deleteSession, deleteSet, deleteSets, resumeWorkout, saveTemplate, setsOfSession, updateSession } from '../data/repo'
 import { blockKey, blockLabel, describeBlocks, flatIds, SPORT_LABEL, type Block, type Exercise, type Session, type WorkoutSet } from '../data/types'
 import { RoundLine, toRounds } from '../components/SupersetBlock'
 import { formatLong } from '../lib/dates'
@@ -22,6 +22,7 @@ export default function SessionView() {
   const ask = useConfirm()
   const session = useLiveQuery(async () => (await db.sessions.get(id!)) ?? null, [id])
   const templates = useTemplates()
+  const active = useActiveWorkout()
 
   if (session === null || session?.deletedAt) return <Navigate to="/" replace />
   if (session?.status === 'active') return <Navigate to="/workout" replace />
@@ -53,6 +54,10 @@ export default function SessionView() {
     <>
       <Header title={sessionTitle(session, templates) ?? 'Muscu'} sub={formatLong(session.date)} back />
       <WorkoutDetail session={session} />
+      <button className="btn block" style={{ marginTop: 12 }} disabled={active !== null} onClick={async () => {
+        if (await guard(resumeWorkout(session.id), 'reprendre')) nav('/workout', { replace: true })
+      }}>Reprendre la séance</button>
+      {active && <p className="muted small" style={{ margin: '8px 2px 0' }}>Une autre séance est en cours : terminez-la avant de reprendre celle-ci.</p>}
       <button className="btn danger block" style={{ marginTop: 8 }} onClick={remove}>Supprimer la séance</button>
     </>
   )
